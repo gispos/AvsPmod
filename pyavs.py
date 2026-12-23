@@ -189,6 +189,81 @@ def GetEncoding(txt, force_utf8):
         return 'utf8'
     return sys_encoding
 
+# finds also frame after trimming ( q should be a queue.Queue() for threading)
+# Step 2, test by time calculation:
+# start_time: True = find start time on frame 0, False = no search for start_time, float = calc new find_time (find_time - start_time)
+# set start_time to False if you have a real find_time or the AbsoluteTime starts at 0.0
+# set usefirststeps to False if you know that a timing change has occurred due to trims or other things
+def AbsoluteTimeToFramenumber(AVI, clip, find_time, q=None, start_time=True, usefirststeps=True):
+    try:
+        if usefirststeps:
+            # first test direct
+            if AVI.current_frame > -1:
+                frame = clip.get_frame(AVI.current_frame)
+                absolute_time = AVI.env.props_get_value(frame, "_AbsoluteTime")
+                if absolute_time == find_time:
+                    frame = None
+                    if q is not None:
+                        q.put(AVI.current_frame)
+                    return AVI.current_frame
+            # Test by time calculation (get the start time from frame 0 if start_time is True)
+            if start_time is True:
+                frame = clip.get_frame(0)
+                start_time = AVI.env.props_get_value(frame, "_AbsoluteTime")
+            elif isinstance(start_time, float):
+                pass
+            else:
+                start_time = 0.0
+            toleranz = 0.12/AVI.Framerate # at 25 fps, 0.04 per frame = 0.005
+            nr = int( ((find_time-start_time)/(1.0/AVI.Framerate)) + 0.4) # +0.4 int round
+            if nr > -1 and nr < AVI.Framecount:
+                if nr > 0:
+                    nr -= 1
+                for idx in range(nr, min(nr + 2, AVI.Framecount-1)): # calculation is not frame accurate so loop for 3 frames
+                    frame = clip.get_frame(idx)
+                    absolute_time = AVI.env.props_get_value(frame, "_AbsoluteTime")
+                    if abs(absolute_time - find_time) < toleranz:
+                        frame = None
+                        if q is not None:
+                            q.put(idx)
+                        return idx
+        # if not found then search binare (trims or other things has changed the frame order)
+        low = 0
+        high = AVI.Framecount - 1
+        toleranz = 0.25/AVI.Framerate # at 25 fps, 0.04 per frame/4 = 0.01
+
+        while low <= high:
+            if q is not None:
+                try:
+                    q.get_nowait()
+                except:
+                    pass
+                else:
+                    return # put something inside, and the routine is aborted.
+            mid = (low + high) // 2
+            frame = clip.get_frame(mid)
+            absolute_time = AVI.env.props_get_value(frame, "_AbsoluteTime")
+
+            # if in tolerance then return framenumber else set new search radius
+            if abs(absolute_time - find_time) < toleranz:
+                frame = None
+                if q is not None:
+                    q.put(mid)
+                return mid
+            elif absolute_time < find_time:
+                low = mid + 1
+            else:
+                high = mid - 1
+        frame = None
+        if q is not None:
+            q.put(-1)
+        return None
+    except:
+        frame = None
+        if q is not None:
+            q.put(-2)
+        return None
+
 # for e.g. analysis pass
 class AvsSimpleClipBase:
     def __init__(self,  script, filename='', workdir='', env=None, forceUtf8=False):
@@ -639,6 +714,7 @@ class AvsClipBase:
         self.IsYV411 = vi.is_yv411()
         self.IsY = vi.is_y()
         self.IsY8 = vi.is_y8()
+        self.IsFloat16 = vi.is_float16()
         self.bits_per_component = vi.bits_per_component() # 8,10,12,14,16,32
         self.component_size = vi.component_size() # 1, 2, 4 (in bytes)
         self.num_components = vi.num_components() # 1-4
@@ -1031,7 +1107,7 @@ class AvsClipBase:
 
     # plays audio ( scrub count ), can be 1 frame or mod 3 frames count (3, 6, 9... max frames)
     # memory usage is not to high, max samples for 6 video frames. But...
-    # If audio scrubbing used, AVI = None is not posible (chrash if at that moment sound playing).
+    # If audio scrubbing used, AVI = None is not posible (crash if at that moment sound playing).
     # You must first call KillAudio do stop the playback and freeing the audio components.!!
     def PlayAudioBuffer(self, frame=None, frame_count=None):
         evBuf_finished = threading.Event()

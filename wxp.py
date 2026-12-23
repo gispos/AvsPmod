@@ -526,8 +526,8 @@ class Frame(wx.Frame):
             except ValueError:
                 pass
             # GPo, show the shortcuts in the context menus (videoWindow, script)
+            shortcutString = ''
             if backup:
-                shortcutString = ''
                 if backupShowShortcuts and shortcut != '':
                     for item in shortcutList:
                         if item[0] == itemName and item[1] == shortcut:
@@ -536,10 +536,8 @@ class Frame(wx.Frame):
             else:
                 if shortcut != '' and shortcut not in [item[1] for item in shortcutList]:
                     shortcutString = u'\t%s\u00a0' % GetTranslatedShortcut(shortcut)
-                else:
-                    shortcutString = ''
             # Append the menu item
-            if os.name != 'nt' and wx.version() >= '2.9': # XXX
+            if shortcutString and os.name != 'nt' and wx.version() >= '2.9': # XXX
                 shortcutString = shortcutString[:-1]
             menuItem = menu.Append(id, '%s%s' % (label, shortcutString), status, kind)
             id = menuItem.GetId()
@@ -2230,11 +2228,234 @@ class EditStringDictDialog(wx.Dialog):
                     self.listCtrl.SelectItem(index-1)
         dlg.Destroy()
 
-
     def OnButtonOK(self, event):
         # Update the previously selected key
         self.UpdateDictEntry()
         event.Skip()
+
+class CustomSplitter(wx.SplitterWindow):
+    def __init__(self, parent, style=wx.SP_LIVE_UPDATE, sash_color=(100,96,100)):
+        super(CustomSplitter, self).__init__(parent, id=wx.ID_ANY, style=style)
+        if sash_color is None or sash_color == wx.NullColour:
+            self.sash_color = self.GetBackgroundColour()
+        else:
+            self.sash_color = sash_color
+        self.SetSashSize(dpi.intPPI(4))
+        self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+    def set_color(self, color):
+        if color == wx.NullColour:
+            color = self.toggleSliderWindowButton.GetBackgroundColour()
+        self.sash_color = color
+        self.Refresh()
+        self.Update()
+    def on_paint(self, event=None):
+        if event:
+            dc = wx.PaintDC(self) # should always be creted
+        else:
+            dc = wx.ClientDC(self)
+        w, h = self.GetClientSize()
+        pos = self.GetSashPosition()
+        size = self.GetSashSize()
+
+        dc.SetPen(wx.TRANSPARENT_PEN)
+        dc.SetBrush(wx.Brush(self.sash_color))
+
+        if self.GetSplitMode() == wx.SPLIT_VERTICAL:
+            dc.DrawRectangle(pos, 0, size, h)
+        else:
+            dc.DrawRectangle(0, pos, w, size)
+
+class CustomStatusBar(wx.StatusBar):
+    def __init__(self, app, parent, fields_count=2, useThemeColor=False):
+        super(CustomStatusBar, self).__init__(parent, style=wx.BORDER_NONE)
+        self.app = app
+        self.SetFieldsCount(fields_count)
+        self._texts = [""] * fields_count
+        self.fast_text = False
+        self.last_status_widths = [None] * fields_count
+        self.SetCustomTheme(useThemeColor)
+        self._last_paint_time = 0
+        # Flackern unter Windows verhindern
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+
+        self.Bind(wx.EVT_PAINT, self.OnPaint)
+        self.Bind(wx.EVT_SIZE, self.OnSize)
+
+    def SetCustomTheme(self, enabled=False):
+        if not enabled:
+            self.bg_color = wx.SystemSettings.GetColour(wx.SYS_COLOUR_3DFACE)
+            color = wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNTEXT)
+            self.text_colors = [color, color]
+            self.right_align_color = color
+            self.top_color = wx.Colour(60, 60, 60)
+            self.border_color = wx.SystemSettings.GetColour(wx.SYS_COLOUR_3DHIGHLIGHT)
+        else:
+            self.bg_color = self.app.GetThemeColor('statusbar', 'back')
+            self.text_colors = [
+                self.app.GetThemeColor('statusbarfore1', 'fore'),
+                self.app.GetThemeColor('statusbarfore3', 'fore')]
+            self.right_align_color = self.app.GetThemeColor('statusbarfore2', 'fore')
+            self.border_color =  wx.SystemSettings.GetColour(wx.SYS_COLOUR_3DHIGHLIGHT)
+            self.top_color = wx.Colour(50, 50, 50)
+        self.useCustomTheme = enabled
+        self.Refresh()
+        self.Update()
+
+    def UpdateFontAndHeight(self, factor, padding_y=10):
+        font = self.GetFont()
+        dpi.SetFontSize(font, factor)
+        self.SetFont(font)
+
+        # Fallback auf GetCharHeight, falls GetPixelSize 0 liefert
+        pixel_h = font.GetPixelSize()[1]
+        if pixel_h <= 0:
+            pixel_h = self.GetCharHeight()
+
+        new_height = pixel_h + padding_y
+
+        self.SetMinHeight(new_height)
+        self.SetSize((-1, new_height))
+
+        # send resize to the parent
+        parent = self.GetParent()
+        if parent:
+            parent.SendSizeEvent()
+
+        self.Refresh()
+        self.Update()
+
+    def SetBackgroundColour(self, color):
+        self.bg_color = color
+        self.Refresh()
+        self.Update()
+
+    def SetForegroundColour(self, color1=None, color2=None, color3=None):
+        if color1 is not None:
+            self.text_colors[0] = color1
+        if color2 is not None:
+            self.text_colors[1] = color2
+        if color3 is not None:
+            self.right_align_color = color3
+        self.Refresh()
+        self.Update()
+
+    def GetForegroundColors(self):
+        return list(self.text_colors) + [self.right_align_color]
+
+    def GetBackgroundColour(self):
+        return self.bg_color
+
+    # fast is only field 0 left side (without split \t\t) , at the moment not used
+    # must call before: SetStatusWidths([-1, 0]) and SetStatusText('', 1) and SetStatusText(text, 0, True)
+    # 5000 loops speed: fast 0.3 else 0.6 sec.
+    # use_timer avoids to many calls self._last_paint_time = 0.016 = ~60 fps (at moment not used)
+    def SetStatusText(self, text, number=0, use_timer=False, fast=False):
+        self.fast_text = fast
+        if 0 <= number < len(self._texts):
+            if self._texts[number] != text:
+                self._texts[number] = text
+                if use_timer:
+                    now = time.clock()
+                    if now - self._last_paint_time >= 0.016: # ~60 fps
+                        self._last_paint_time = now
+                        self.OnPaint(None)
+                        # slower
+                        #self.Refresh()
+                        #self.Update()
+                else:
+                    self.OnPaint(None)
+
+    def GetStatusWidth(self, n):
+        return super(CustomStatusBar, self).GetStatusWidth(n)
+
+    def GetStatusText(self, number=0):
+        if 0 <= number < len(self._texts):
+            return self._texts[number]
+        return ""
+
+    def OnSize(self, event):
+        self.Refresh()
+        self.Update()
+        event.Skip()
+
+    # Wow, what a speed killer not checking the last width
+    def SetStatusWidths(self, widths):
+        if self.last_status_widths != widths:
+            self.last_status_widths = widths
+            super(CustomStatusBar, self).SetStatusWidths(widths)
+            self.Refresh()
+            self.Update()
+
+    def OnPaint(self, event):
+        #dc = wx.BufferedPaintDC(self) # slower
+        # PaintDC ist faster and also no flicker
+        if event:
+            dc = wx.PaintDC(self)
+        else:
+            dc = wx.ClientDC(self) # draw per call OnPaint(None)
+        w, h = self.GetClientSize()
+
+        # Draw the background
+        dc.SetBrush(wx.Brush(self.bg_color))
+        dc.SetPen(wx.Pen(self.bg_color))
+        dc.DrawRectangle(0, 0, w, h)
+
+        # Draw a top line 0.2 sec for 5000 loops
+        dc.SetPen(wx.Pen(self.top_color))
+        dc.DrawLine(0, 0, w, 0)
+
+        dc.SetFont(self.GetFont())
+
+        # Paint the fields
+        for i in range(self.GetFieldsCount()):
+
+            # bit faster is this the first check and not GetFieltRect
+            text = self._texts[i]
+            if not text:
+                continue
+
+            rect = self.GetFieldRect(i)
+            if rect.width <= 0:
+                continue
+
+            # Draw a separator for the video and the editor fields
+            if i > 0:
+                dc.SetPen(wx.Pen(self.border_color))
+                dc.DrawLine(rect.x, 3, rect.x, h - 3)
+
+            # Apply clipping to ensure text never extends into the adjacent fields, slower! and no better
+            #dc.SetClippingRegion(rect.x + 2, rect.y, max(0, rect.width - 4), rect.height)
+
+            # Split the video information text (\t\t) for left and right parts
+            if not self.fast_text:
+                parts = text.rsplit('\t\t', 1)
+                left_text = parts[0]
+                right_text = parts[1] if len(parts) == 2 else ""
+            else:
+                right_text = ""
+                left_text = text
+
+            # Calculate vertical centering
+            _, text_h = dc.GetTextExtent("Ag")
+            y_pos = rect.y + (rect.height - text_h) // 2
+
+            # Draw the left part
+            color = self.text_colors[i] if i < len(self.text_colors) else self.text_colors[0]
+            dc.SetTextForeground(color)
+            dc.DrawText(left_text, rect.x + 6, y_pos)
+
+            # Right part (\t\t) right aligned in the same field
+            if right_text:
+                rw, _ = dc.GetTextExtent(right_text)
+                # space on the right side
+                pad = 12 if (i == self.GetFieldsCount() - 1) else 6
+                rx = rect.x + rect.width - rw - pad
+
+                dc.SetTextForeground(self.right_align_color)
+                dc.DrawText(right_text, rx, y_pos)
+            #dc.DestroyClippingRegion() # only if clipping region
+
 
 class Slider(wx.Slider):
     def __init__(self, parent, id=wx.ID_ANY,
@@ -2645,6 +2866,3 @@ class ProgressDlg(wx.Dialog):
         self.Destroy()
     def __del__(self):
         self.timer.Stop()
-
-
-

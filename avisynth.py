@@ -592,23 +592,18 @@ class AVS_VideoInfo(object):
 
     def is_yv24(self):
         return bool(avs_is_yv24(self.cdata)) #V6
-        #return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (avs.AVS_CS_YV24 & avs.AVS_CS_PLANAR_FILTER)
 
     def is_yv16(self):
         return bool(avs_is_yv16(self.cdata)) #V6
-        #return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (avs.AVS_CS_YV16 & avs.AVS_CS_PLANAR_FILTER)
 
     def is_yv12(self):
         return bool(avs_is_yv12(self.cdata)) #V6
-        #return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (avs.AVS_CS_YV12 & avs.AVS_CS_PLANAR_FILTER)
 
     def is_yv411(self):
         return bool(avs_is_yv411(self.cdata)) #V6
-        #return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (avs.AVS_CS_YV411 & avs.AVS_CS_PLANAR_FILTER)
 
     def is_y8(self):
         return bool(avs_is_y8(self.cdata)) #V6
-        #return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (avs.AVS_CS_Y8 & avs.AVS_CS_PLANAR_FILTER)
 
     def is_property(self, property):
         return (self.cdata.contents.pixel_type & property) == property
@@ -619,12 +614,13 @@ class AVS_VideoInfo(object):
     def is_interleaved(self):
         return self.cdata.contents.pixel_type & avs.AVS_CS_INTERLEAVED != 0
 
+    def is_float16(self):
+        if hasattr(self, 'avisynth_version') and self.avisynth_version >= 15:
+            return bool(avs_is_float16(self.cdata))
+        return False
+
     def is_color_space(self, c_space):
         return bool(avs_is_color_space(self.cdata, c_space)); #V6
-        #if self.cdata.is_planar():
-        #    return (self.cdata.contents.pixel_type & avs.AVS_CS_PLANAR_MASK) == (c_space & avs.AVS_CS_PLANAR_FILTER)
-        #else:
-        #    return (self.cdata.contents.pixel_type & c_space) == c_space
 
     def is_field_based(self):
         return self.cdata.contents.image_type & avs.AVS_IT_FIELDBASED != 0
@@ -818,7 +814,9 @@ class AVS_Clip:
         return error
 
     def get_video_info(self):
-        return AVS_VideoInfo(avs_get_video_info(self))
+        v = AVS_VideoInfo(avs_get_video_info(self))
+        v.avisynth_version = self.get_version()
+        return v
 
     def get_version(self):
         return avs_get_version(self)
@@ -1291,6 +1289,10 @@ avs_is_yv411.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
 avs_is_y8=avidll.avs_is_y8 #V6
 avs_is_y8.restype=ctypes.c_int
 avs_is_y8.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
+
+avs_is_float16=avidll.avs_is_float16
+avs_is_float16.restype=ctypes.c_int
+avs_is_float16.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
 
 avs_is_color_space=avidll.avs_is_color_space #V6
 avs_is_color_space.restype=ctypes.c_int

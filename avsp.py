@@ -158,6 +158,8 @@ try:
 except:
     pass
 
+#import wx.lib.agw.flatmenu as wxFM
+
 from icons import AvsP_icon, next_icon, play_icon, pause_icon, external_icon, \
                   skip_icon, spin_icon, ok_icon, smile_icon, question_icon, \
                   rectangle_icon, dragdrop_cursor
@@ -169,6 +171,30 @@ roundPPI = dpi.roundPPI
 tuplePPI = dpi.tuplePPI
 floatPPI = dpi.floatPPI
 SetFontPPI = dpi.SetFontPPI
+wx_BorderStyle = wx.STATIC_BORDER # wx.NO_BORDER # we can change video window and slider window borders
+
+
+def set_border(scrolled_win, splitter, show_border=None, toggle=False, refresh=False):
+    if toggle or show_border is None:
+        style = scrolled_win.GetWindowStyleFlag()
+        show_border = style & wx.NO_BORDER
+        style = style & ~wx.BORDER_MASK
+    else:
+        style = scrolled_win.GetWindowStyleFlag() & ~wx.BORDER_MASK
+    if show_border:
+        style |= wx.STATIC_BORDER
+        wx_BorderStyle = wx.STATIC_BORDER
+    else:
+        style |= wx.NO_BORDER
+        wx_BorderStyle = wx.NO_BORDER
+    scrolled_win.SetWindowStyleFlag(style)
+    if refresh:
+        pos = splitter.GetSashPosition()
+        splitter.SetSashPosition(pos + 1)
+        splitter.SetSashPosition(pos)
+        splitter.Refresh()
+        splitter.Update()
+
 
 #globals()['__debug__'] = True
 
@@ -1957,6 +1983,7 @@ class AvsStyledTextCtrl(stc.StyledTextCtrl):
     def OnLeftMouseDown(self, event):
         #~ self.CallTipCancelCustom()
         self.IsDClicked = False
+        self.SetUseHorizontalScrollBar(True)
         event.Skip()
 
     def OnAutocompleteSelection(self, event):
@@ -2010,6 +2037,8 @@ class AvsStyledTextCtrl(stc.StyledTextCtrl):
     def OnKillFocus(self, event):
         self.CallTipCancelCustom()
         self.AutoCompCancel()
+        if self.app.previewWindowVisible and self.app.options['scripthidescroll']:
+            self.SetUseHorizontalScrollBar(False)
         event.Skip()
 
     def OnSetFocus(self, event):
@@ -6604,7 +6633,7 @@ class ScriptSelector(wx.Dialog):
         stxt = txt.split('\n')
         for i, item in enumerate(stxt):
             if item.startswith('#note:'):
-                return item[7:100].rstrip()
+                return item[7:200].rstrip()
             if i > 10:
                 break
         return ''
@@ -6910,13 +6939,13 @@ class ScriptSelector(wx.Dialog):
             note = self.GetScriptNote(tabName, idx)
             style = wx.TextEntryDialogStyle|wx.TE_MULTILINE|wx.CENTER_FRAME
             style = wx.TE_MULTILINE|wx.CENTER_FRAME|wx.OK|wx.CANCEL
-            dlg = wx.TextEntryDialog(self,'Enter text (max. 100 characters):', 'Note', defaultValue=note, style=style)
+            dlg = wx.TextEntryDialog(self,'Enter text (max. 200 characters):', 'Note', defaultValue=note, style=style)
             ID = dlg.ShowModal()
             note = dlg.GetValue()
             dlg.Destroy()
             if ID != wx.ID_OK:
                 return
-        note = note[:100].strip() if note else ''
+        note = note[:200].strip() if note else ''
         idx = self.listCtrl.GetFirstSelected()
         if idx < 0: return
         dups = self.tabName.startswith('@ ') and self.scriptDict[self.tabName]['scripts'][idx][3]['link']
@@ -9494,13 +9523,20 @@ class AvsFunctionDialog(wx.Dialog): # PPI set
 
 # Dialog specifically for AviSynth filter auto-slider information
 class AvsFilterAutoSliderInfo(wx.Dialog):
-    def __init__(self, parent, mainFrame, filterName, filterInfo, title=_('Edit filter database')):
+    def __init__(self, parent, mainFrame, filterName, filterInfo, title=_('Edit filter database') + _(' - Changes are saved in options.dat')):
         int5 = intPPI(5)
         int10 = intPPI(10)
         wx.Dialog.__init__(self, parent, wx.ID_ANY, title, style=wx.DEFAULT_DIALOG_STYLE|wx.RESIZE_BORDER)
         self.mainFrame = mainFrame
         self.newFilterInfo = None
         # Filter name label
+        """ test
+        lowerName = filterName.lower()
+        if lowerName in mainFrame.options['filteroverrides'] and lowerName in mainFrame.optionsFilters and \
+            mainFrame.options['filteroverrides'][lowerName][1] != mainFrame.optionsFilters[lowerName][1]:
+                filterLabel = wx.StaticText(self, wx.ID_ANY, '%s - Changed' % filterName)
+        else:
+        """
         filterLabel = wx.StaticText(self, wx.ID_ANY, filterName)
         font = filterLabel.GetFont()
         font.SetPointSize(int10)
@@ -9951,7 +9987,7 @@ class SliderPlus(wx.Panel):
             brushHandleHighlight = colorHandle2
             colorTBookmarks = (0,0,255)
             #self.colorSelections = self.selectionsHilightColor
-            self.app.frameTextCtrl.SetBackgroundColour(wx.Colour(185,195,195))
+            #self.app.frameTextCtrl.SetBackgroundColour(wx.Colour(185,195,195))
         else:
             self.IsThemeColor = False
             self.colorBackground = self.oldBackgroundColour #  wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOW)
@@ -9966,7 +10002,7 @@ class SliderPlus(wx.Panel):
             brushHandleHighlight = colorHandle2
             colorTBookmarks = (0,0,255)
             #self.colorSelections = wx.BLUE
-            self.app.frameTextCtrl.SetBackgroundColour(wx.WHITE)
+            #self.app.frameTextCtrl.SetBackgroundColour(wx.WHITE)
 
         self.parent.SetBackgroundColour(self.colorBackground)
         self.parent.Refresh()
@@ -9974,10 +10010,12 @@ class SliderPlus(wx.Panel):
             for ctrl in self.app.videoControlWidgets:
                 if isinstance(ctrl, wxButtons.GenBitmapButton):
                     ctrl.SetBackgroundColour(self.colorBackground)
+                    ctrl.Refresh()
             if self.app.separatevideowindow:
                 for ctrl in self.app.videoControlWidgets2:
                     if isinstance(ctrl, wxButtons.GenBitmapButton):
                         ctrl.SetBackgroundColour(self.colorBackground)
+                        ctrl.Refresh()
 
         if self.hilightBookmarks or self.selmode == 1:
             if self.value in self.selectionsDict:
@@ -10251,7 +10289,8 @@ class SliderPlus(wx.Panel):
 
         # draw the selections
         if self.selections is not None:
-            if boolEnabled:
+            '''
+            if boolEnabled:  # no other color! (wx.WindowDisabler flickers on fast setting and removing)
                 dc.SetPen(wx.Pen((90,125,215)))
                 dc.SetBrush(wx.Brush((90,125,215)))
                 """
@@ -10271,6 +10310,9 @@ class SliderPlus(wx.Panel):
                 color = wx.Colour(200,200,230)
                 dc.SetPen(wx.Pen(color))
                 dc.SetBrush(wx.Brush(color))
+            '''
+            dc.SetPen(wx.Pen((90,125,215)))
+            dc.SetBrush(wx.Brush((90,125,215)))
 
             for start, stop in self.selections:
                 start = min(max((start-self.startOffset), self.minValue), self.maxValue)
@@ -10339,10 +10381,11 @@ class SliderPlus(wx.Panel):
         pixelpos = int(self.value * wB / float(self.maxValue - self.minValue)) + self.xo
         pixelpos0 = pixelpos - self.wH//2
 
-        if not boolEnabled:
+        """if not boolEnabled: # no other color! (wx.WindowDisabler flickers on fast setting and removing)
             dc.SetPen(self.penHandle2)
             dc.SetBrush(self.brushHandle2)
-        elif self.paintWait or self.isclicked:
+        """
+        if self.paintWait or self.isclicked:
             dc.SetPen(self.penHandle)
             dc.SetBrush(self.brushHandleHighlight)
         else:
@@ -11270,6 +11313,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.invertSelection = False
         else:
             self.invertSelection = True
+
         if self.options['videostatusbarinfo'] == None:
             sep = '\t\t' if os.name == 'nt' else '\\T\\T'
             """
@@ -11280,6 +11324,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 '{sep} %Z %Wx%H (%AR) - %FR fps - %FB %PS - %CS (%BITbit) (Audio %AUBbit, %AURHz) %DYR').format(sep=sep)
         else:
             self.videoStatusBarInfo = self.options['videostatusbarinfo']
+
         self.videoStatusBarInfoParsed, self.showVideoPixelInfo = self.ParseVideoStatusBarInfo(self.videoStatusBarInfo)
         self.foldAllSliders = True
         self.interlaced = self.swapuv = self.bit_depth = False
@@ -11380,6 +11425,42 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     self.ResetZoomAntialias()
             event.Skip()
         self.Bind(wx.EVT_ICONIZE, OnIconize)
+
+        # Needed for the CustomStatusbar (displays the help text)
+        def OnMenuHighlight(event):
+            menu_id = event.GetMenuId()
+            menubar = self.GetMenuBar()
+            if menu_id != wx.ID_NONE and menubar and menubar.FindItemById(menu_id):
+                help_text = menubar.GetHelpString(menu_id)
+                self.GetStatusBar().SetStatusText(help_text, 0)
+            else:
+                self.GetStatusBar().SetStatusText("", 0)
+            event.Skip()
+        """
+        def OnMenuHighlight2(event):
+            menu_id = event.GetMenuId()
+            obj = event.GetEventObject() # Ist entweder wx.MenuBar oder wx.Menu
+            help_text = ""
+            if menu_id != wx.ID_NONE and isinstance(obj, wx.Menu):
+                item = obj.FindItemById(menu_id)
+                if item:
+                    help_text = item.GetHelp()
+            elif menu_id != wx.ID_NONE and self.GetMenuBar():
+                if self.GetMenuBar().FindItemById(menu_id):
+                    help_text = self.GetMenuBar().GetHelpString(menu_id)
+                    self.GetStatusBar().SetStatusText(help_text, 0)
+            else:
+                self.GetStatusBar().SetStatusText("", 0)
+            event.Skip()
+        """
+        self.Bind(wx.EVT_MENU_HIGHLIGHT, OnMenuHighlight)
+
+        """# Woks only was a menu item clicked
+        def OnMenuClose(event):
+            self.SetVideoStatusText()
+            event.Skip()
+        self.Bind(wx.EVT_MENU_CLOSE, OnMenuClose)
+        """
 
         """
         def OnMaximaze(event):
@@ -11556,15 +11637,40 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.BindObjMouseAux(self, self.GetStatusBar().GetHandle())
         self.BindObjMouseAux(self.scriptNotebook, -3)
 
+        # new without transparent shows the window normal and then maximazed
+        """
+        self.Show()
         if self.options.get('maximized'):
             self.Maximize(True)
-        if self.options.get('maximized2') and self.separatevideowindow:
-            self.videoDialog.Maximize(True)
-
-        self.Show()
         self.Update()
         self.Raise()
         self.SetMinimumScriptPaneSize()
+        """
+        # new with transparent shows the maximazed window immediately
+        maximazed = self.options.get('maximized')
+        if not maximazed:
+            self.Show()
+            self.Update()
+            self.Raise()
+            self.SetMinimumScriptPaneSize()
+        else:
+            try:
+                try:
+                    b = self.SetTransparent(0)
+                except Exception:
+                    b = False
+                self.Show()
+                if maximazed:
+                    self.Maximize(True)
+                self.Update()
+                self.Raise()
+                self.SetMinimumScriptPaneSize()
+            finally:
+                if b:
+                    self.SetTransparent(255)
+
+        if self.options.get('maximized2') and self.separatevideowindow:
+            self.videoDialog.Maximize(True)
 
         index = self.scriptNotebook.GetSelection()
         self.tabChangeLoadBookmarks = False
@@ -12000,7 +12106,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 'sliderwindowbackslider': 'back:#2b2b2b',
                 'sliderwindowsidebar': 'back:#504e54',
                 'videocontrols': 'back:#646064',
-                #'statusbar': 'back:#C8C8C8',
+                'statusbar': 'back:#C8C8C8',
+                'statusbarfore1': 'fore:#000000',
+                'statusbarfore2': 'fore:#000000',
+                'statusbarfore3': 'fore:#000000',
                 'sliderwindowprevfilter': 'fore:#D1B38F,back:#B6AFCF',
                 'frametextctrl': '', # only checkbox for bold font
             },
@@ -12046,9 +12155,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 'sliderwindowdefvalue': 'fore:#FFFD37,bold',
                 'sliderwindowextrabtn1': 'fore:#ADB7A4',
                 'sliderwindowbackslider': 'back:#2b2b2b',
-                'sliderwindowsidebar': 'back:#504e54',
+                'sliderwindowsidebar': 'back:#646064',
                 'videocontrols': 'back:#646064',
-                #'statusbar': 'back:#969696',
+                'statusbar': 'back:#646064',
+                'statusbarfore1': 'fore:#d7d7d7',
+                'statusbarfore2': 'fore:#d7d7d7',
+                'statusbarfore3': 'fore:#ffff00',
                 'sliderwindowprevfilter': 'fore:#D1B38F,back:#B6AFCF',
                 'frametextctrl': '',
             },
@@ -12097,7 +12209,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 'sliderwindowbackslider': 'back:#2B2B2B',
                 'sliderwindowsidebar': 'back:#504e54',
                 'videocontrols': 'back:#646064',
-                #'statusbar': 'back:#C8C8C8',
+                'statusbar': 'back:#C8C8C8',
+                'statusbarfore1': 'fore:#000000',
+                'statusbarfore2': 'fore:#000000',
+                'statusbarfore3': 'fore:#000000',
                 'sliderwindowprevfilter': 'fore:#D1B38F,back:#B6AFCF',
                 'frametextctrl': '',
             },
@@ -12143,9 +12258,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 'sliderwindowdefvalue': 'fore:#FFFD37,bold',
                 'sliderwindowextrabtn1': 'fore:#ADB7A4',
                 'sliderwindowbackslider': 'back:#2B2B2B',
-                'sliderwindowsidebar': 'back:#504e54',
-                'videocontrols': 'back:#646064',
-                #'statusbar': 'back:#969696',
+                'sliderwindowsidebar': 'back:#948e94',
+                'videocontrols': 'back:948e94',
+                'statusbar': 'back:948e94',
+                'statusbarfore1': 'fore:#000000',
+                'statusbarfore2': 'fore:#000000',
+                'statusbarfore3': 'fore:#000000',
                 'sliderwindowprevfilter': 'fore:#D1B38F,back:#B6AFCF',
                 'frametextctrl': '',
             },
@@ -12154,7 +12272,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         for values in self.defaulttextstylesDict.itervalues():
             for key, value in values.items():
                 values[key] = value.format(**locals_dict)
-        textstylesDict = self.defaulttextstylesDict['Default'].copy()
+        textstylesDict = self.defaulttextstylesDict['Default dark'].copy()
         # Create the options dict
         self.options = global_vars.options
         self.options.update({
@@ -12193,7 +12311,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'trimreversechoice': 0,
             'trimmarkframes': True,
             'imagechoice': 0,
-            'jpegquality': 85,     # GPo 2018  70 to 85
+            'jpegquality': 85,
             'askjpegquality': True,
             'imagenamedefaultformat': '%s%06d',
             'imagenameformat': '%s%06d',
@@ -12268,9 +12386,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'separatevideowindow': False,
             'previewontopofmain': True,
             'videostatusbarinfo': None,
-            'use_customvideobackground': False,
-            'videobackground': (0, 0, 0),
-            'customvideobackground': (0, 0, 0),
+            'use_customvideobackground': True,     # False (now 'Dark grey' as default)
+            'videobackground': (63, 63, 63),       # (0, 0, 0),
+            'customvideobackground': (63, 63, 63), # (0, 0, 0),
             'errormessagefont': ('Arial', 24, '$FF0000', '', (0, 0, 0)),  # GPo fontColor
             'cropminx': 16,
             'cropminy': 16,
@@ -12287,7 +12405,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'resetmatrix': False, # for real.finder, reset the matrix if not found
             'displayfilter': utils.resource_str_displayfilter,
             'resizefilter': 'Spline36Resize;Prefetch(1,1)',
-            'frametoframetime': True,          # GPo, recalc on video update last frame time to new framenum
+            'frametoframetime': True,          # GPo, recalc on video update last frame time to new framenum e.g. after SelectEven
             'fullsizemode': 3,                 # 0= show tabs always, 1= hide tabs only if row count > 1, 2= hide if fullsize else 0, 3= hide if fullsize else 1,  4= hide tabs always
             'resizevideowindow': 1,            # 0=force, 1=normal, 2=static
             'vw_resizeopt': 0,                 # video window resize option if normal resize mode set: 0=Zoom or Size change, 1=Size change, 2=Zoom change, 3=No for both
@@ -12332,8 +12450,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'trimedittransparent': [False, 255],     # GPo 2024, trim editor transparency (Disabled, 255)
             'locateframeoptions': (None,None,-500, 500, 3.0),   # GPo 2024, LocateFrame, macro locateDlg
             'loacateframe_import': '',               # GPo 2024, import 'LocateFrames' from this file if it not found
-            'preloadscriptprogresspos': 1,           # progress posiotion for Reload script: 0=bottom left, 1=bootom right
-            'playbackarea': 0,                       # Performe playback on left mouse up; the value determines the height of the area from video window bottom edge; 0 = the complette window
+            'preloadscriptprogresspos': 1,           # GPo ??, progress posiotion for Reload script: 0=bottom left, 1=bootom right
+            'playbackarea': 0,                       # GPo ??, Performe playback on left mouse up; the value determines the height of the area from video window bottom edge; 0 = the complette window
+            'scripthidescroll': True,                # GPo 2026, hide the script bottom scrollbar if the script is not focused
+            'frametextbcolor': wx.Colour(185,190,195), # frametextctrl backgroundcolor
             # TabList options
             'tbl_dimensions': (-1,-1,intPPI(640),intPPI(560)),
             'tbl_col0w': intPPI(560),
@@ -12361,7 +12481,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'leftclickplay': False,                  # GPo 2026 playback on left click in video window
             'avithread': True,                       # GPo 2021, if true use separate thread for loading and freeing the clip and frame
             'avithreadassignlater': True,            # GPo 2021, if true then thread assign AVI to script after canceling, else freeing the clip
-            'usenewframethread': True,               # GPo now default
+            #'usenewframethread': True,              # GPo now default
             'progressdelaytime': 10,                 # GPo delay before showing thread progress dialog (10s)
             'threadprogressopt': 1,                  # GPo, thread progress behave, 0=old, 1=show dialog, 2=hide dialog
             'bookmarktotrim': False,                 # GPo 2020
@@ -12424,10 +12544,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             'usemonospacedfont': False,
             'usesliderwindowprevfiltercolor': True,
             'usesliderwindowbackslider': False,
-            'sliderwindowsidebarcolor': False,
-            'videocontrolscolor': False,
+            'sliderwindowsidebarcolor': True,
+            'videocontrolscolor': True,
             'frametxtctrlbold': False,
-            #'statusbarcolor': False,
+            'statusbarcolor': False,
             'disablepreview': False,
             'paranoiamode': False,
             'periodicbackup': 0,
@@ -12475,6 +12595,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.options['version'] = self.version
         self.options['numberwheelfaster'] = False # on start fixed false, change OnMiddleUpScriptWindow the number wheel performance
         self.options['breakgroupoffset'] = False  # break group offset for re-offset group
+        self.options['usenewframethread'] = True  # now default on
         # Fix recentfiles as necessary???
         try:
             for i, s in enumerate(self.options['recentfiles']):
@@ -12630,7 +12751,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             global pyavs
             import pyavs
         except AttributeError:
-            import pyavs_avifile as pyavs #  VFW, not longer supported
+            wx.SafeShowMessage('Fatal Error: pyavs library is missing')
+            exit()
         pyavs.InitRoutines()
 
     def defineFilterInfo(self):
@@ -12673,7 +12795,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
         self.avskeywords = [
             'return', 'global', 'function', 'last',
-            'true', 'false', 'try', 'catch', 'if', 'else'
+            'true', 'false', 'try', 'catch', 'if', 'else', 'for', 'current_frame', 'error_msg', 'nop'
         ]
         self.avsdatatypes = [
             'clip', 'int', 'float', 'string', 'bool', 'var', 'func', 'array'  # GPo add 'func', 'array' Neo or >= v3.52 compatiple
@@ -12965,9 +13087,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.dllnameunderscored = set()
         # get version info
         try:
-            env = avisynth.AVS_ScriptEnvironment(3)
+            env = avisynth.AVS_ScriptEnvironment(6)
         except OSError:
-            error = _('Make sure you have AviSynth installed and that there are no '
+            error = _('Make sure you have AviSynth (min API 6) installed and that there are no '
                       'unstable plugins or avsi files in the AviSynth plugins directory.')
             error = '\n'.join(textwrap.wrap(error, 70))
         else:
@@ -13463,8 +13585,17 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         dpi.ppi_factor = self.ppi_factor
         global_vars.ppi_factor = self.ppi_factor
 
+    def OnMainSplitterPosHasChanged(self, event): # is OnPosChanged Event (it is more accurate)
+        self.mainSplitter.Refresh()
+        event.Skip()
+    """
+    def OnMainSplitterPosChanging(self, event): # is OnPosChanged Event (it is more accurate)
+        self.mainSplitter.Refresh()
+        event.Skip()
+    """
+
     # event is left up, but you can use it after the splitter pos has changed to recalc the preview
-    def OnMainSplitterPosChanged(self, event=None):
+    def OnMainSplitterPosChanged(self, event=None): # is MoseLeftUp event, sometimes no response. TODO change it
         script = self.currentScript
         hit = True
         if event:
@@ -13474,7 +13605,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             else:
                 hit = y > script.GetPosition().y and x > script.GetSize().width
         if hit: # splitter left up
-            self.mainSplitter.UpdateSize()
+            #self.mainSplitter.UpdateSize() # not needed, flicker
             if event:
                 self.SaveLastSplitVideoPos(saveglobal=True)
                 if wx.GetKeyState(wx.WXK_CONTROL):
@@ -13500,28 +13631,24 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             # Manual set the minimum pane size Ctrl + splitter move up or down
             if self.mainSplitter.GetSplitMode() == wx.SPLIT_VERTICAL and wx.GetKeyState(wx.WXK_CONTROL):
                 self.minscript_width = self.mainSplitter.GetSashPosition() - self.mainSplitter.GetClientSize()[0]
+        self.mainSplitter.Refresh()
+        self.mainSplitter.Update()
         if event:
             event.Skip()
 
     def createWindowElements(self):
         # Create the program's status bar
-        statusBar = self.CreateStatusBar(2)
+        statusBar = wxp.CustomStatusBar(self,self, 2, self.options['statusbarcolor']) # self.CreateStatusBar(2)
+        self.SetStatusBar(statusBar)
+        self.StatusBar = statusBar
         if self.ppi_factor > 1 or self.options['ppiscalingstatusbar'] != 0:
             i = self.options['ppiscalingstatusbar']
             if i != 0:
                 i = float(i / 10.0)
             factor = self.ppi_factor + i
-            font = statusBar.GetFont()
-            dpi.SetFontSize(font, factor)
-            statusBar.SetMinHeight(font.GetPixelSize()[1] + intPPI(4))
-            statusBar.SetFont(font)
+            statusBar.UpdateFontAndHeight(factor, padding_y=intPPI(10))
         statusBar.SetStatusWidths([-1, 0])
-        """ Statusbar color, but I don't like it, it doesn't fit the notebook tab's
-        if self.options['statusbarcolor']:
-            color = self.GetThemeColor('statusbar', 'back')
-            if color:
-                statusBar.SetBackgroundColour(color)
-        """
+
         class PartialFormatter(string.Formatter):
 
             def get_value(self, key, args, kwds):
@@ -13538,7 +13665,13 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         else:
             self.programSplitter = self
 
-        self.mainSplitter = wx.SplitterWindow(self.programSplitter, wx.ID_ANY, style=wx.SP_3DSASH|wx.SP_NOBORDER|wx.SP_LIVE_UPDATE)
+        if self.options['sliderwindowsidebarcolor']:
+            sidebar_color = self.GetThemeColor('sliderwindowsidebar', 'back')
+        else:
+            sidebar_color = wx.NullColour
+        self.mainSplitter = wxp.CustomSplitter(self.programSplitter, style=wx.SP_3DSASH|wx.SP_NOBORDER|wx.SP_LIVE_UPDATE, sash_color=sidebar_color)
+        self.mainSplitter.SetSplitMode(wx.SPLIT_HORIZONTAL)
+
         # wxBug, needed for change slider window parent,
         # wxPython also seems to update the slider sizers when videoSplitter is unsplit (CPU, GPU and freeze when moving the program)
         self.tempVideoDialog = wx.Frame(self, wx.ID_ANY,style=wx.FRAME_NO_TASKBAR)
@@ -13595,7 +13728,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
         # GPo, only the panel for the toggleSliderWindowButton
         self.videoPane = wx.Panel(parent, wx.ID_ANY)
-        self.videoSplitter = wx.SplitterWindow(self.videoPane, wx.ID_ANY, style=wx.SP_3DSASH|wx.SP_NOBORDER|wx.SP_LIVE_UPDATE)
+        self.videoPane.SetBackgroundColour(sidebar_color)
+        self.videoSplitter = wxp.CustomSplitter(self.videoPane, style=wx.SP_3DSASH|wx.SP_NOBORDER|wx.SP_LIVE_UPDATE, sash_color=sidebar_color)
 
         f = self.options['ppiscalingvideocontrols']
         if f != 0:
@@ -13617,15 +13751,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.toggleSliderWindowButton = wxButtons.GenBitmapButton(self.videoPane, wx.ID_ANY, bmpHide, size=(w,h), style=wx.NO_BORDER)
         self.toggleSliderWindowButton.bmpShow = bmpShow
         self.toggleSliderWindowButton.bmpHide = bmpHide
-
-        color = None
-        if self.options['videocontrolscolor']:
-            color = self.GetThemeColor('videocontrols', 'back')
-        elif self.options['sliderwindowsidebarcolor']:
-            color = self.GetThemeColor('sliderwindowsidebar', 'back')
-        if color:
-            self.videoPane.SetBackgroundColour(color)
-            self.toggleSliderWindowButton.SetBackgroundColour(color)
+        self.toggleSliderWindowButton.SetBackgroundColour(sidebar_color)
 
         def OnTSWButtonSize(event):
             dc = wx.WindowDC(self.toggleSliderWindowButton)
@@ -13659,11 +13785,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.videoPane.SetSizer(self.videoPaneSizer)
         self.videoPaneSizer.Layout()
 
-        ##### Main splitter is splitter for script\videoWindow #####
-        self.mainSplitter.SetSplitMode(wx.SPLIT_HORIZONTAL)
-        self.mainSplitter.SetSashSize(intPPI(4))
-        self.videoSplitter.SetSashSize(intPPI(4))
-
         # MainSplitter, splitter for script and videoWindow
         def OnMainSplitterLeftDown(event):
             self.zoom_antialias = False
@@ -13673,11 +13794,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 self.mainSplitter.SetMinimumPaneSize(1)
             event.Skip()
         self.mainSplitter.Bind(wx.EVT_LEFT_DOWN, OnMainSplitterLeftDown)
-
+        self.mainSplitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self.OnMainSplitterPosHasChanged)
         self.mainSplitter.Bind(wx.EVT_LEFT_UP, self.OnMainSplitterPosChanged)
-        self.mainSplitter.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self.OnMouseCaptureLost) # GPo 2020
+        self.mainSplitter.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self.OnMouseCaptureLost)
         self.mainSplitter.Bind(wx.EVT_LEFT_DCLICK, self.OnLeftDClickWindow)
         self.mainSplitter.Bind(wx.EVT_MIDDLE_DOWN, self.OnMiddleDownWindow)
+        #self.mainSplitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGING, self.OnMainSplitterPosChanging)
 
         # VideoSplitter, splitter for sliderWindow and videoWindow
         def OnVideoSplitterPosChanged(event):
@@ -13884,23 +14006,22 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.mainSplitter.SplitHorizontally(self.scriptNotebook, wx.Panel(self.mainSplitter, wx.ID_ANY))
             self.mainSplitter.Unsplit()
             # Layout the separate video window (create first the statusbar !)
-            self.videoStatusBar = wx.StatusBar(self.videoDialog, wx.ID_ANY)
+            videoStatusBar =  wxp.CustomStatusBar(self, self.videoDialog, 2, self.options['statusbarcolor'])
+            self.videoDialog.SetStatusBar(videoStatusBar)
+            self.videoStatusBar = videoStatusBar
             if self.ppi_factor > 1 or self.options['ppiscalingstatusbar'] != 0:
                 i = self.options['ppiscalingstatusbar']
-                if i > 0:
+                if i != 0:
                     i = float(i / 10.0)
                 factor = self.ppi_factor + i
-                self.videoStatusBar.SetMinHeight(int(self.videoStatusBar.GetSize()[1]*factor)-6)
-                font = self.videoStatusBar.GetFont()
-                dpi.SetFontSize(font, factor)
-                self.videoStatusBar.SetFont(font)
-            self.videoStatusBar.SetFieldsCount(2)
+                videoStatusBar.UpdateFontAndHeight(factor, padding_y=intPPI(10))
             self.videoStatusBar.SetStatusWidths([-1, 0])
+
             self.videoControls2 = self.createVideoControls(self.videoDialog, primary=False)
             sizer = wx.BoxSizer(wx.VERTICAL)
             sizer.Add(self.videoPane, 1, wx.EXPAND)
             sizer.Add(self.videoControls2, 0, wx.EXPAND|wx.ALL, 0)
-            sizer.Add(self.videoStatusBar, 0, wx.EXPAND)
+            #~sizer.Add(self.videoStatusBar, 0, wx.EXPAND) # no longer needed, see self.videoDialog.SetStatusBar(videoStatusBar) above
             self.videoDialog.SetSizer(sizer)
             sizer.Layout()
 
@@ -14244,6 +14365,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 (_('Save session (only opened)...'), 'Ctrl+Alt+S', lambda f: self.OnMenuFileSaveSession(onlyopened=True), _('Save all opened scripts as a session, including slider info')),
                 (_('Backup current session'), 'Alt+B', self.OnMenuFileBackupSession, _('Backup the current session for next program run')),
                 (_('Reload startup session'), 'Alt+R', self.OnMenuFileReloadLastSession, _('Load last session startup backup')),
+                (_('Open last opened tabs'), 'Alt+L', self.OnMenuFileOpenLastOpenedTabs, _('Open last opened tabs')),
                 (''),
                 (_('Next tab'), 'Ctrl+Tab', self.OnMenuFileNextTab, _('Switch to next script tab')),
                 (_('Previous tab'), 'Ctrl+Shift+Tab', self.OnMenuFilePrevTab, _('Switch to previous script tab')),
@@ -14303,6 +14425,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 (''),
                 (_('Toggle text wrap'), '', self.OnMenuEditToggleTextWrap, _('Toggle text wrap On/OFF')), # GPo 2018
                 (_("Enable 'Number wheel'"), '', self.OnMenuEditNumberWheel, _('Enable/Disable selected number changing with the mouse wheel or left/right keys. Help-> Number wheel readme'), wx.ITEM_CHECK, self.options['numberwheel']),
+                (_('Hide scrollbar'), '', self.OnMenuEditHideScroll, _('Hide bottom script scrollbar'), wx.ITEM_CHECK, self.options['scripthidescroll']),
                 (''),
                 (_('&AviSynth function'),
                     (
@@ -14639,11 +14762,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 (_('Hide video window scrollbars'), '', self.OnMenuOptionsHideScrollbars, _('Hide the video window scrollbars'), wx.ITEM_CHECK, self.options['hidescrollbars']),
                 (_('Restore fullscreen'), '', self.OnMenuOptionsRestoreFullscreen, _('Restore Fullscreen when toggle with middle mouse button'), wx.ITEM_CHECK, self.options['restorefullscreen']),
                 (''),
-                (_("Use 'Ultra Fast Clip'"), '',self.OnMenuOptionsFastClip, _('/**avsp_split**/ must be written in to the script. Read the Fast Clip readme'), wx.ITEM_CHECK, self.options['usefastclip']),
-                (_("AvsPmod && Avisynth test"), '',self.OnMenuOptionsAVIAdvanced, _('Saves the script temporal and loads the avs file with AviSource'), wx.ITEM_CHECK, self.options['useavisubfunc']),
-                (''),
                 (_('Accessing AviSynth in threads'), '', self.OnMenuOptionsAviThread, _('Use threads when accessing avisynth (load/release clip and get frame)'), wx.ITEM_CHECK, self.options['avithread']),
-                (_('Use advanced frame thread'), '', self.OnMenuOptionsUseNewFrameThread, _('For info read the readme_threads.txt'), wx.ITEM_CHECK, self.options['usenewframethread']),
+                (_("Use 'Ultra Fast Clip'"), '',self.OnMenuOptionsFastClip, _('/**avsp_split**/ must be written in to the script. Read the Fast Clip readme'), wx.ITEM_CHECK, self.options['usefastclip']),
+                (_("AvsPmod && Avisynth test..."), '',self.OnMenuOptionsAVIAdvanced, _('Saves the script temporal and loads the avs file with AviSource'), wx.ITEM_CHECK, self.options['useavisubfunc']),
+                #(_('Use advanced frame thread'), '', self.OnMenuOptionsUseNewFrameThread, _('For info read the readme_threads.txt'), wx.ITEM_CHECK, self.options['usenewframethread']),
                 (''),
                 (_('On cancel assign the clip later'), '', self.OnMenuOptionsAviThreadAssignLater, _('AvsPmod should normally be closed after a thread has been canceled by the user. This option tries to assign the clip to the script after the thread has internaly finished.'), wx.ITEM_CHECK, self.options['avithreadassignlater']),
                 (_('Detach Thread ( test only! ) ...'), '', self.OnMenuDetachThread, _('Warning! test only')),
@@ -14924,6 +15046,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             style |= wx.NB_MULTILINE
         if self.options['fixedwidthtab']:
             style |= wx.NB_FIXEDWIDTH
+
         nb = Notebook(self.mainSplitter, wx.ID_ANY, style=style)
         nb.PPIScale = 1
         if (self.ppi_factor > 1) or (self.options['ppiscalingscripttabs'] != 0):
@@ -15109,7 +15232,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
     # GPo 2021
     class sliderWindowEx(wx.ScrolledWindow):
         #def __init__(self, parent, app, id=wx.ID_ANY, pos=(0,0), size=(10,10), style=wx.STATIC_BORDER|wx.TAB_TRAVERSAL|wx.FULL_REPAINT_ON_RESIZE):
-        def __init__(self, parent, app, id=wx.ID_ANY, pos=(0,0), size=(10,10), style=wx.STATIC_BORDER|wx.CLIP_CHILDREN):
+        def __init__(self, parent, app, id=wx.ID_ANY, pos=(0,0), size=(10,10), style=wx_BorderStyle|wx.CLIP_CHILDREN):
         #def __init__(self, parent, app, id=wx.ID_ANY, pos=(0,0), size=(10,10), style=wx.STATIC_BORDER|wx.NO_FULL_REPAINT_ON_RESIZE|wx.TAB_TRAVERSAL|wx.CLIP_CHILDREN):
             wx.ScrolledWindow.__init__(self, parent, id, pos=pos, size=size, style=style)
             # dpi font size
@@ -15182,8 +15305,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
         def SetSystemColors(self):
             self.customTheme = False
-            self.SetBackgroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOW))
-            self.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT))
+            #self.SetBackgroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOW))
+            #self.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT))
+            self.SetBackgroundColour(wx.NullColour)
+            self.SetForegroundColour(wx.NullColour)
         def SetThemeColors(self):
 
             def GetColour(ident, typ):
@@ -15260,7 +15385,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         scriptWindow.lastpreviewFilterIdx = 0   # GPo does not reset on disable only on Error
         scriptWindow.AviThread = None           # booth threads (clip and frame thread if not 'usenewframethread')
         scriptWindow.preload = None
-        scriptWindow.FrameThread = self.FrameThread(scriptWindow) if self.options['usenewframethread'] and self.options['avithread'] else None # FrameThread is a bit faster
+        scriptWindow.FrameThread = self.FrameThread(scriptWindow) if self.options['usenewframethread'] and self.options['avithread'] else None
         scriptWindow.PlayThread = None
         scriptWindow.matrix = self.options['defaultmatrix'].split(',') # ['auto', 'tv']
         scriptWindow.snapShots = {
@@ -15422,7 +15547,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         return scriptWindow
 
     def createVideoWindow(self, parent):
-        videoWindow = wx.ScrolledWindow(parent, pos=(0,0), style=wx.STATIC_BORDER|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
+        videoWindow = wx.ScrolledWindow(parent, pos=(0,0), style=wx_BorderStyle|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
+        #videoWindow = wx.ScrolledWindow(parent, pos=(0,0), style=wx.NO_BORDER|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
         videoWindow.SetScrollRate(1, 1)
         if self.options['hidescrollbars']:
             videoWindow.ShowScrollbars(wx.SHOW_SB_NEVER, wx.SHOW_SB_NEVER)
@@ -15439,8 +15565,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         videoWindow.Bind(wx.EVT_MIDDLE_DOWN, self.OnMiddleDownVideoWindow)
         videoWindow.Bind(wx.EVT_LEFT_DOWN, self.OnLeftDownVideoWindow)
         videoWindow.Bind(wx.EVT_MOTION, self.OnMouseMotionVideoWindow)
-        #videoWindow.Bind(wx.EVT_LEAVE_WINDOW, self.OnMouseLeaveVideoWindow) # get some times lost
-        videoWindow.Bind(wx.EVT_MOUSE_EVENTS, self.OnMouseEventsVideoWindow) # test for EVT_LEAVE_WINDOW,
+        videoWindow.Bind(wx.EVT_LEAVE_WINDOW, self.OnMouseLeaveVideoWindow) # get some times lost
+        #videoWindow.Bind(wx.EVT_MOUSE_EVENTS, self.OnMouseEventsVideoWindow) # test for EVT_LEAVE_WINDOW,
         videoWindow.Bind(wx.EVT_LEFT_UP, self.OnLeftUpVideoWindow)
         videoWindow.Bind(wx.EVT_LEFT_DCLICK, self.OnLeftDClickVideoWindow)    # GPo 2018
         videoWindow.Bind(wx.EVT_RIGHT_UP, self.OnRightUpVideoWindow)          # GPo 2018
@@ -15507,10 +15633,19 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             val = 0 if label == '100 %' else label[:-len(' frames')]
             self.OnMenuSetTimeLineRange(frange=val)
             self.SetVideoStatusText()
+        def OnMenuCustomColor(event):
+            self.StatusBar.SetCustomTheme(event.IsChecked())
+            if self.separatevideowindow:
+                self.videoStatusBar.SetCustomTheme(event.IsChecked())
+
         def createMenu(label):
             if label:
                 id = wx.NewId()
-                if label == _('Show nothing'):
+                if label == _('Custom color'):
+                    popup.Append(id, label, kind=wx.ITEM_CHECK)
+                    popup.Check(id, self.GetThemeColor('statusbar', 'back').GetRGB() == self.StatusBar.bg_color.GetRGB())
+                    self.Bind(wx.EVT_MENU, OnMenuCustomColor, id=id)
+                elif label == _('Show nothing'):
                     popup.Append(id, label, kind=wx.ITEM_CHECK)
                     popup.Check(id, not self.videoSlider.showNumbers)
                     self.Bind(wx.EVT_MENU, OnMenuShowNothing, id=id)
@@ -15546,17 +15681,24 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     popup.Append(id, label, kind=wx.ITEM_NORMAL)
                     self.Bind(wx.EVT_MENU, OnMenuSetValue, id=id)
             else: popup.AppendSeparator()
-
         if not self.StatusBarContextMenu:
-            menu = [_('Show nothing'), _('Show time'), '', _('Auto reset range'), _('Free scroll range'), _('Auto scroll'), '', _('Custom...'), _('Percent'),
+            menu = [_('Custom color'), _('Show nothing'), _('Show time'), '', _('Auto reset range'), _('Free scroll range'), _('Auto scroll'), '', _('Custom...'), _('Percent'),
                     '', '50 frames', '100 frames', '200 frames', '400 frames', '800 frames', '2000 frames', '5000 frames', '', '100 %']
             popup = wx.Menu()
             for item in menu: createMenu(item)
             self.StatusBarContextMenu = popup
+            self.StatusBarContextMenu.Bind(wx.EVT_MENU, lambda evt: (self.StatusBarContextMenu.clicked.append(True), evt.Skip())) # check a menu is clicked
+        else:
+            item = self.FindMenuItemX(self.StatusBarContextMenu, _('Custom color'))
+            if item: item.Check(self.GetThemeColor('statusbar', 'back').GetRGB() == self.StatusBar.GetBackgroundColour().GetRGB())
+
         if self.previewWindowVisible:
             self.videoWindow.SetFocus()
-        self.videoWindow.playArea = (-1, -1) # disable left up playback
+        self.StatusBarContextMenu.clicked = []
         self.PopupMenu(self.StatusBarContextMenu)
+        if len(self.StatusBarContextMenu.clicked) == 0:
+            self.videoWindow.playArea = (-1, -1) # disable left up playback
+        self.SetVideoStatusText()
 
     def createVideoControls(self, parent, primary=True, useThemeColor=False):
         f = self.options['ppiscalingvideocontrols']
@@ -15597,6 +15739,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             videoControlWidgets.append(button)
         # Create the frame textbox
         frameTextCtrl = wx.TextCtrl(panel, wx.ID_ANY, size=(int(80*factor),-1), style=wx.TE_RIGHT|wx.TE_PROCESS_ENTER)
+        frameTextCtrl.SetBackgroundColour(self.options['frametextbcolor'])
         if factor > 1:
             font = frameTextCtrl.GetFont()
             dpi.SetFontSize(font, factor)
@@ -16747,6 +16890,19 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 rmenus.append(rmenu)
         return rmenus # return list of found menus (menubar, context menu)
 
+    def FindMenuItemX(self, menus, itemLabel, subLabel=''):
+        rmenu = None
+        id = menus.FindItem(_(itemLabel))
+        if id == wx.NOT_FOUND:
+            return
+        if subLabel:
+            sub = menus.FindItemById(id).GetSubMenu()
+            if sub:
+                rmenu = sub.FindItemById(sub.FindItem(_(subLabel)))
+        else:
+            rmenu = menus.FindItemById(id)
+        return rmenu
+
     def OnMenuTabChangeLoadBookmarks(self, event):
         if event:
             self.tabChangeLoadBookmarks = event.IsChecked()
@@ -16908,6 +17064,32 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             wx.GetApp().SafeYieldFor(self.scriptNotebook, wx.wxEVT_ANY)
             self.OnMenuFileLoadSession(filename=backup + 'backup.ses', saveSession=False)
         else: wxp.MessageBox(backup + 'backup.ses', 'File not found', parent=self)
+
+    def OnMenuFileOpenLastOpenedTabs(self, event):
+        temp = []
+        scripts = []
+        try:
+            with open(os.path.join(self.programdir, 'lastopen.dat'), mode='rb') as f:
+                temp = cPickle.load(f)
+        except:
+            wx.Bell()
+            return
+
+        if temp:
+            for i in range(self.scriptNotebook.GetPageCount()):
+                script = self.scriptNotebook.GetPage(i)
+                if script.AVI is None and not script.preload:
+                    if script.filename:
+                        if script.filename in temp:
+                            scripts.append(script)
+                    else:
+                        if self.scriptNotebook.GetPageText(i) in temp:
+                            scripts.append(script)
+        if scripts:
+            for i in range(len(scripts)):
+                self.Preload(scripts[i])
+        else:
+            wx.Bell()
 
     def OnMenuFileSaveSession(self, event=None, onlyopened=None):
         self.SaveSession(onlyopened=onlyopened)
@@ -17188,6 +17370,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         for i in range(self.scriptNotebook.GetPageCount()):
             self.scriptNotebook.GetPage(i).IsDClicked = False
         self.UpdateMenuItem(_("Enable 'Number wheel'"), event.IsChecked(), 'edit')
+
+    def OnMenuEditHideScroll(self, event):
+        self.options['scripthidescroll'] = not self.options['scripthidescroll']
 
     def OnMenuEditMoveLineUp(self, event):
         self.currentScript.MoveSelectionByOneLine(up=True)
@@ -18618,6 +18803,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             del blocker
             if wx.IsBusy():
                 wx.EndBusyCursor()
+            self.VideoControlButtonsRefresh()
             #~if not readFrameProps: #~ Variante 1
                 #~self.SetReadFrameProps(False)
             if found:
@@ -18853,6 +19039,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     del blocker
                     if wx.IsBusy():
                         wx.EndBusyCursor()
+                    self.VideoControlButtonsRefresh()
                     if self.propWindowParent == 0:
                         if propWasShown:
                             self.propWindow.Show()
@@ -18906,7 +19093,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         try:
             Version=MI.Option_Static("Info_Version", "0.7.7.0;MediaInfoDLL;0.7.7.0")
             if Version == "":
-                wxp.MessageBox("MediaInfo.DLL: version of the DLL is not compatible\nTested with Version 24.5.0.0", parent=self)
+                wxp.MessageBox("MediaInfo.DLL: version of the DLL is not compatible\nTested with Version 26.0.5.0", parent=self)
                 return -2
             if not wnd:
                 wnd = self
@@ -18923,7 +19110,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     wxp.MessageBox('File not found:\n' + filename, 'MediaInfo.DLL', parent=self)
                 return False
 
-            MI.Option_Static("Complete")
+            MI.Option_Static("Inform", "Complete")
             if self.options['mediainfo_singlewnd']:
                 wnd = wx.FindWindowByName('mediainfo', self)
                 if wnd and isinstance(wnd, MediaInfoDlg):
@@ -19029,8 +19216,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             return not error
 
     def OnMenuTest(self, event):
+        capture_wnd = wx.Window.GetCapture()
+        if capture_wnd:
+            print('Maus hang window: %s' % capture_wnd)
+        self.videoWindow.Unbind(wx.EVT_LEAVE_WINDOW)
+        self.videoWindow.Bind(wx.EVT_LEAVE_WINDOW, self.OnMouseLeaveVideoWindow)
         return
-
 
         """
         #script.AVI.env.set_var("avsp_var_clip", eClip)
@@ -19841,7 +20032,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.displayFilter = enabled
         #curIdx = self.currentScript.previewFilterIdx
         self.UpdateMenuItem(_('Display'), self.displayFilter, 'video', [_('Display filter')])
-        for i in xrange(self.scriptNotebook.GetPageCount()):
+        for i in range(self.scriptNotebook.GetPageCount()):
             script = self.scriptNotebook.GetPage(i)
             #if script.AVI:
                 #script.AVI.displayFilter = self.options['displayfilter'] if self.displayFilter else None
@@ -20220,6 +20411,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             return
         self.colour_data.SetColour(self.options[options_str])
         dialog = wx.ColourDialog(self, self.colour_data)
+        dialog.CenterOnParent()
         if dialog.ShowModal() == wx.ID_OK:
             data = dialog.GetColourData()
             self.options[options_str] = data.GetColour()
@@ -20640,16 +20832,22 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             wxp.MessageBox(script.AVI.error_message, _('Error'), style=wx.OK|wx.ICON_ERROR, parent=self)
             return False
 
-        progress = wx.ProgressDialog(message=_('Starting FPS analysis...'), title=_('Run FPS analysis'), parent=self,
-                             style=wx.PD_CAN_ABORT|wx.PD_ELAPSED_TIME|wx.PD_REMAINING_TIME|wx.PD_APP_MODAL)
+        # GPo new, start at current framenumber not at 0 (process also filters only in this area)
+        frame_start = script.AVI.current_frame + 1
+        frame_count = script.AVI.Framecount
+        if frame_count - frame_start < 3:
+            wx.Bell()
+            return
+
+        progress = wx.ProgressDialog(message=_('Starting FPS analysis...'), title=_('Run FPS analysis') + ' - start %i' % frame_start, parent=self,
+                             style=wx.PD_CAN_ABORT|wx.PD_ELAPSED_TIME|wx.PD_APP_MODAL)
         time.sleep(0.02)
         wx.Yield()
-        frame_count = script.AVI.Framecount
-        previous_frame = -1
+        previous_frame = frame_start - 1
         frame_read = 0  # GPo 2020
         initial_time = previous_time = time.time()
         yield_time = initial_time + 2.0
-        for frame in range(frame_count):
+        for frame in range(frame_start, frame_count):
             script.AVI.clip.get_frame(frame)
             error = script.AVI.clip.get_error()
             if error:
@@ -20677,7 +20875,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
         elapsed_time = time.time() - initial_time
         progress.Update(100, _('Finished (%s fps average)\n*** live and let live ***') % (
-                        '%#.4g' % (frame_count / elapsed_time) if elapsed_time else 'INF'))
+                        '%#.4g' % (frame_read / elapsed_time) if elapsed_time else 'INF'))
 
         progress.Destroy()
         wx.GetApp().ProcessIdle()
@@ -20924,6 +21122,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         vi = self.GetVideoInfoDict(clean=True)
         t_selFrames, t_selCount = countSelections('timeline')
         avsEncoding = 'UTF-8' if self.currentScript.AVI.env.encoding == 'utf8' else 'System locale: ' + self.currentScript.AVI.env.encoding
+        bitdepth = vi['bitdepth'] if not vi['videofloat16'] else 'Float ' + vi['bitdepth']
         labels = (
             (_('Video'),
                 (
@@ -20931,7 +21130,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 (_('Length:'), '%i %s (%s)' % (vi['framecount'], _('frames'), vi['totaltime'])),
                 (_('Frame rate:'), '%.03f %s (%i/%i)' % (vi['framerate'], _('fps'), vi['frameratenum'], vi['framerateden'])),
                 (_('Colorspace:'), vi['colorspace']),
-                (_('Bit depth:'), '%i' % (vi['bitdepth'])),
+                (_('Bit depth:'), '%s' % (bitdepth)),
                 (_('Field or frame based:'), vi['fieldframebased']),
                 (_('Parity:'), vi['parity']),
                 ),
@@ -21133,13 +21332,20 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     (_('Slider window default value:'), 'sliderwindowdefvalue'),
                     ((_('Slider window sliders background:'), 'usesliderwindowbackslider', _('Use another color for the sliders background')), 'sliderwindowbackslider'),
                     ((_('Slider window preview filters:'), 'usesliderwindowprevfiltercolor', _('Use another color for the preview filters\nAlternating (fore, back)')), 'sliderwindowprevfilter'),
-                    ((_('Slider window sidebar color:'), 'sliderwindowsidebarcolor', _('Colorize the slider window sidebar')), 'sliderwindowsidebar'),
-                    ((_('Video controls color:'), 'videocontrolscolor', _('Colorize the video controls and slider side bar\nDark default (100,96,100)')), 'videocontrols'),
-                    #((_('Status bar color:'), 'statusbarcolor', _('Colorize the status bar')), 'statusbar'),
                     (_('Slider window extras (Snapshot):'), 'sliderwindowextrabtn1'),
+                    ((_('Sidebar and window splitters color:'), 'sliderwindowsidebarcolor', _('Colorize the slider sidebar and window splitters\nDark default (100, 96, 100')), 'sliderwindowsidebar'),
+                    ((_('Video controls color:'), 'videocontrolscolor', _('Colorize the video controls\nDark default (100,96,100)')), 'videocontrols'),
                     ((_('Video controls frame text field bold'), 'frametxtctrlbold',  _('Use bold font for video controls frame text field')), 'frametextctrl'),
                 ),
-            )
+            ),
+            (_('Advanced 3'),
+                (
+                    ((_('Use status bar theme color:'), 'statusbarcolor', _('Colorize the status bar')), 'statusbar'),
+                    (_('Status bar font left:'), 'statusbarfore1'),
+                    (_('Status bar font right:'), 'statusbarfore2'),
+                    (_('Status bar font editor:'), 'statusbarfore3'),
+                ),
+            ),
         )
 
         exOptions = {}
@@ -21158,7 +21364,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     self.loaderror.append(os.path.basename(optFile))
                     shutil.copy2(optFile, os.path.splitext(optFile)[0] + '.BAD')
                     exOptions = {}
-                    wx.MessageBox(_('Cannot load Backup file:\n' + optFile),
+                    wx.MessageBox(_('Cannot load (old version) backup file:\n' + optFile),
                                     _('Error'), style=wx.OK|wx.ICON_ERROR)
                     return
             else:
@@ -21179,6 +21385,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         #self.options['textstyles'] = {}
 
         if exOptions:
+            exOptions['textstyles'].update(self.defaulttextstylesDict)
             wx.MessageBox(_('Settings have been read from backup file\n'),
                              _('Information'), style=wx.OK|wx.ICON_INFORMATION)
             dlg = AvsStyleDialog(self, dlgInfo, exOptions['textstyles'], self.defaulttextstylesDict, self.colour_data, extra)
@@ -21210,10 +21417,16 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 for ctrl in self.videoControlWidgets:
                     if isinstance(ctrl, wxButtons.GenBitmapButton):
                         ctrl.SetBackgroundColour(color)
+                        ctrl.Refresh()
                 if self.separatevideowindow:
                     for ctrl in self.videoControlWidgets2:
                         if isinstance(ctrl, wxButtons.GenBitmapButton):
                             ctrl.SetBackgroundColour(color)
+                            ctrl.Refresh()
+
+            self.StatusBar.SetCustomTheme(self.options['statusbarcolor'])
+            if self.separatevideowindow:
+                self.videoStatusBar.SetCustomTheme(self.options['statusbarcolor'])
 
             # frame text ctrl
             if vFrameTxtBold != self.options['frametxtctrlbold']:
@@ -21223,15 +21436,17 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 self.frameTextCtrl.SetFont(font)
                 if self.separatevideowindow:
                     self.frameTextCtrl2.SetFont(font)
-
-            if not self.videoSlider.useThemeColor and self.options['sliderwindowsidebarcolor']:
+            if self.options['sliderwindowsidebarcolor']:
                 color = self.GetThemeColor('sliderwindowsidebar', 'back')
             else:
-                color = self.videoControls.GetBackgroundColour()
+                color = wx.NullColour
             self.videoPane.SetBackgroundColour(color)
             self.toggleSliderWindowButton.SetBackgroundColour(color)
             self.videoPane.Refresh()
             self.toggleSliderWindowButton.Refresh()
+            color = self.toggleSliderWindowButton.GetBackgroundColour()
+            self.mainSplitter.set_color(color)
+            self.videoSplitter.set_color(color)
             self.SetMinimumScriptPaneSize()
             self.scrapWindow.Style()
             self.propWindow.Style()
@@ -21441,26 +21656,49 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
     def OnMenuOptionsAviThread(self, event):
         self.CheckPlayback()
-        self.options['avithread'] = event.IsChecked()
-        self.UseAviThread = self.options['avithread']
-        self.CheckPlayback()
+        try:
+            if self.options['avithread']:
+                ID = wxp.MessageDlgTop(self, 'If threads are disabled, some functions will no longer work,\n' +\
+                                       'e.g. Fullscreen, Avisynth Progress Dialog and other features.\n\n' +\
+                                       'Should threads still be disabled?', 'AvsPmod', wx.YES_NO|wx.ICON_QUESTION)
+                if ID != wx.ID_YES:
+                    menu = event.GetEventObject()
+                    menu.Check(event.GetId(), True)
+                    return
 
+            self.options['avithread'] = event.IsChecked()
+            self.UseAviThread = self.options['avithread']
+        finally:
+            self.CheckPlayback()
+
+    """GPo 2026, removed newFrameThread is no default
     def OnMenuOptionsUseNewFrameThread(self, event):
         self.CheckPlayback()
-        self.options['usenewframethread'] = event.IsChecked()
-        self.UseNewFrameThread = event.IsChecked()
-        if not self.UseNewFrameThread:
-            for i in range(self.scriptNotebook.GetPageCount()):
-                script = self.scriptNotebook.GetPage(i)
-                if script.FrameThread and not script.FrameThread.IsRunning():
-                    script.FrameThread.Exit()
-                    script.FrameThread = None
-        elif self.options['avithread']: # not important, is created on GetDisplayFrame
-            for i in range(self.scriptNotebook.GetPageCount()):
-                script = self.scriptNotebook.GetPage(i)
-                if script.FrameThread is None:
-                    script.FrameThread = self.FrameThread(script)
-        self.CheckPlayback()
+        try:
+            if self.options['usenewframethread']:
+                ID = wxp.MessageDlgTop(self, "It's not recommended to use single frame threads.\n" +\
+                                   'Test it and only use it if the frames are displayed faster.\n\n' +\
+                                   'Use single threads?', 'AvsPmod', wx.YES_NO|wx.ICON_QUESTION)
+                if ID != wx.ID_YES:
+                    menu = event.GetEventObject()
+                    menu.Check(event.GetId(), True)
+                    return
+            self.options['usenewframethread'] = event.IsChecked()
+            self.UseNewFrameThread = event.IsChecked()
+            if not self.UseNewFrameThread:
+                for i in range(self.scriptNotebook.GetPageCount()):
+                    script = self.scriptNotebook.GetPage(i)
+                    if script.FrameThread and not script.FrameThread.IsRunning():
+                        script.FrameThread.Exit()
+                        script.FrameThread = None
+            elif self.options['avithread']: # not important, is created on GetDisplayFrame
+                for i in range(self.scriptNotebook.GetPageCount()):
+                    script = self.scriptNotebook.GetPage(i)
+                    if script.FrameThread is None:
+                        script.FrameThread = self.FrameThread(script)
+        finally:
+            self.CheckPlayback()
+    """
 
     def OnMenuDisplayPrefetchRGB32(self, event):
         if self.options['useavisubfunc']:
@@ -21919,6 +22157,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 wx.TheClipboard.Close()
                 return True
 
+    # both events used wx.EVT_TEXT_ENTER (Return) and wx.EVT_KILL_FOCUS
     def OnButtonTextKillFocus(self, event):
         self.videoWindow.playArea = None # disable left up playback
         frameTextCtrl = event.GetEventObject()
@@ -21940,24 +22179,81 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.frameTextCtrl.SetForegroundColour(color)
             self.frameTextCtrl.Replace(0, -1, str(frame))
             return
-        try:
-            frame = int(txt)
-        except ValueError:
-            timetxt = txt.split(':')
-            if len(timetxt) == 2:
-                timetxt.insert(0, 0)
+
+        frame = None
+        # Process _AbsoluteTime if paste value is float
+        if (txt.find('.') > 0) and (txt.find(':') < 0):
             try:
-                if len(timetxt) != 3: raise
-                hours = int(timetxt[0])
-                if hours < 0: raise
-                minutes = int(timetxt[1])
-                if minutes < 0 or minutes >= 60: raise
-                seconds = float(timetxt[2])
-                if seconds < 0 or seconds >= 60: raise
-                total = hours * 60 * 60 + minutes * 60 + seconds
-                frame = int(round(self.currentScript.AVI.Framerate * total))
+                f = float(txt)
+                if not self.previewOK():
+                    if not self.ShowVideoFrame() or not self.previewOK():
+                        wx.Bell()
+                        return
+                AVI = self.currentScript.AVI
+                #clip = AVI.split_clip if AVI.IsSplitClip else AVI.clip
+                self.SetCursor(wx.StockCursor(wx.CURSOR_WAIT))
+                self.SetOverlay(0,0, _('Time search in progress. Press and hold ESC to cancel'), timeout=0, static=True)
+                # with thread
+                q = queue.Queue()
+                cancel = False
+                frame = -3
+                try:
+                    th = threading.Thread(target=pyavs.AbsoluteTimeToFramenumber, args=(AVI, AVI.clip, f, q,))
+                    th.daemon = True
+                    th.start()
+                    _t = time.time() + 120.0 # wait max. 60 sec.
+                    while th.isAlive() and time.time() <= _t:
+                        if wx.GetApp().Pending():
+                            if wx.GetKeyState(wx.WXK_ESCAPE):
+                                q.put(-100)
+                                th.join(1.0)
+                                cancel = True
+                                break
+                            wx.GetApp().SafeYieldFor(self.videoWindow, wx.wxEVT_PAINT)
+                            wx.GetApp().Dispatch()
+                        th.join(0.5)
+                    if not cancel:
+                        try:
+                            nr = q.get_nowait()
+                        except:
+                            pass
+                        else:
+                            if nr > -1:
+                                frame = nr
+                    if th.isAlive:
+                        th.join(4.0)
+                    if wx.GetApp().Pending():
+                        wx.GetApp().SafeYieldFor(self.videoWindow, wx.wxEVT_PAINT)
+                        wx.GetApp().Dispatch()
+                finally:
+                    del q
+                    self.SetCursor(wx.StockCursor(wx.CURSOR_DEFAULT))
+                    self.ResetOverlay()
+                    if cancel:
+                        return
+                    #self.playSound('notify_silent.wav', bell=False)
             except:
-                frame = -2
+                pass # also not float
+
+        if frame is None:
+            try:
+                frame = int(txt)
+            except ValueError:
+                timetxt = txt.split(':')
+                if len(timetxt) == 2:
+                    timetxt.insert(0, 0)
+                try:
+                    if len(timetxt) != 3: raise
+                    hours = int(timetxt[0])
+                    if hours < 0: raise
+                    minutes = int(timetxt[1])
+                    if minutes < 0 or minutes >= 60: raise
+                    seconds = float(timetxt[2])
+                    if seconds < 0 or seconds >= 60: raise
+                    total = hours * 60 * 60 + minutes * 60 + seconds
+                    frame = int(round(self.currentScript.AVI.Framerate * total))
+                except:
+                    frame = -2
         if frame == -1:
             frame = self.currentScript.AVI.Framecount - 1
         if frame < 0 or (self.currentScript.AVI and frame >= self.currentScript.AVI.Framecount):
@@ -22029,6 +22325,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.play_speed_factor = float(speed)
             self.CheckPlayback()
 
+        clicked = []
         popup = wx.Menu()
         dropMenu = wx.Menu()
         audioMenu = wx.Menu()
@@ -22114,9 +22411,13 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         popup.Append(id, _('Maximum speed'), kind=wx.ITEM_CHECK)
         popup.Check(id, self.play_speed_factor == 'max')
         self.Bind(wx.EVT_MENU, self.OnMenuVideoPlayMax, id=id)
-        self.videoWindow.playArea = (-1, -1) # disable left up playback
+
+        popup.Bind(wx.EVT_MENU, lambda evt: (clicked.append(True), evt.Skip())) # check a menu is clicked
         self.PopupMenu(popup)
         popup.Destroy()
+        if len(clicked) == 0: # no menu clicked
+            self.videoWindow.playArea = (-1, -1) # disable left up playback
+        self.SetVideoStatusText()
 
     def OnButtonFrameStepContextMenu(self, event):
         def OnSetSelection(event):
@@ -22143,6 +22444,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.videoWindow.playArea = (-1, -1) # disable left up playback
         self.PopupMenu(popup)
         popup.Destroy()
+        self.SetVideoStatusText()
 
     def OnButtonExternalPlayerContextMenu(self, event):
         def OnSetSelection(event):
@@ -22172,10 +22474,22 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         self.videoWindow.playArea = (-1, -1) # disable left up playback
         self.PopupMenu(popup)
         popup.Destroy()
+        self.SetVideoStatusText()
 
     def OnButtonTextContextMenu(self, event):
         textCtrl = event.GetEventObject()
         menu = wx.Menu()
+        def OnContextMenuCopyAbsoluteTime(event):
+            AVI = self.currentScript.AVI
+            if AVI is not None:
+                at = AVI.GetFramePropValue("_AbsoluteTime")
+                if at and not wx.TheClipboard.IsOpened():
+                    wx.TheClipboard.Open()
+                    wx.TheClipboard.SetData(wx.TextDataObject(str(at)))
+                    wx.TheClipboard.Close()
+                    return
+            wx.Bell()
+
         def OnContextMenuCopyTime(event):
             frame = self.GetFrameNumber()
             try:
@@ -22259,6 +22573,11 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     slider.SetBookmarkHilighting(False)
                     slider.Refresh()
 
+        def OnSetFramenumberBackColor(event):
+            self.x_SetCustomColor('frametextbcolor')
+            self.frameTextCtrl.SetBackgroundColour(self.options['frametextbcolor'])
+            self.frameTextCtrl.Refresh()
+
         def OnContextMenuBookmarkTitle(event):
             bookmarks = self.GetBookmarkDict()
             frame = self.currentframenum
@@ -22301,6 +22620,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         id = wx.NewId()
         self.Bind(wx.EVT_MENU, self.OnMenuVideoSetSplitClipHiligthColor, id=id)
         colorMenu.Append(id, _('split clip highlight color...'))
+        id = wx.NewId()
+        self.Bind(wx.EVT_MENU, OnSetFramenumberBackColor, id=id)
+        colorMenu.Append(id, _('frame number background color...'))
         menu.AppendMenu(wx.ID_ANY, _('set colors'), colorMenu)
         menu.AppendSeparator()
         #
@@ -22317,6 +22639,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         menu.Append(id, _('Set bookmark title'))
         menu.AppendSeparator()
         #
+        id = wx.NewId()
+        self.Bind(wx.EVT_MENU, OnContextMenuCopyAbsoluteTime, id=id)
+        menu.Append(id, _('copy absolute time'))
         id = wx.NewId()
         self.Bind(wx.EVT_MENU, OnContextMenuCopyTime, id=id)
         menu.Append(id, _('copy as time'))
@@ -22335,9 +22660,13 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         id = wx.NewId()
         self.Bind(wx.EVT_MENU, OnContextMenuClear, id=id)
         menu.Append(id, _('Clear history (Ctrl global)'))
-        self.videoWindow.playArea = (-1, -1) # disable left up playback
+        clicked = []
+        menu.Bind(wx.EVT_MENU, lambda evt: (clicked.append(True), evt.Skip()))
         self.PopupMenu(menu)
         menu.Destroy()
+        if len(clicked) == 0:
+            self.videoWindow.playArea = (-1, -1) # disable left up playback
+        self.SetVideoStatusText()
 
     def OnSliderChanged(self, event):
         if self.playing_video:
@@ -22512,6 +22841,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         self.DeleteFrameBookmark(_stop, 2, False, False)
                     for slider in self.GetVideoSliderList():
                         slider._Refresh(True)
+                def OnSelectionsSelector(event):
+                    self.ExecuteMacro(os.path.join(self.programdir, 'Tools\Additional\selections_selector.py'))
 
                 def OnSelectApplyFilter(event):
                     obj = event.GetEventObject()
@@ -22594,6 +22925,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     wx.Bell()
 
                 menuInfo = []
+                selections = self.GetSliderSelections() is not None
                 if hitlist:
                     def createFiltersMenu():
                         menu = wx.Menu()
@@ -22620,23 +22952,31 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         (_('Remove all'), '', OnSelectionRemoveAll, ''),
                         (_('Remove all other'), '', OnSelectionRemoveAllOther, ''),
                         ]
-                elif self.GetSliderSelections():
+                elif selections:
                     menuInfo = [(_('All selections as trim'), '', OnSelectionsToTrims, ''),
                                 (_('Remove all selections'), '', OnSelectionRemoveAll, ''),]
-                    if previewOK:
+                    if not previewOK:
+                        menuInfo += [
+                            (_('Selections selector...'), '', OnSelectionsSelector, ''),]
+                    else:
                         menuInfo += [_(''),]
                 if previewOK:
                     if hitlist:
                         menuInfo += [_(''),]
                     if self.fullScreenWnd_IsShown:
                         menuInfo += [(_('Timeline range...'), '', self.OnStatusBarContextMenu, ''),]
+                    if selections:
+                        menuInfo += [(_('Selections selector...'), '', OnSelectionsSelector, ''),]
                     menuInfo += [
-                        (_('Trim editor...'), '', OnTrimEditor, ''),
-                    ]
-                self.videoWindow.playArea = (-1, -1) # disable left up playback
+                        (_('Trim editor...'), '', OnTrimEditor, ''),]
                 popup = self.createMenu(menuInfo)
+                clicked = []
+                popup.Bind(wx.EVT_MENU, lambda evt: (clicked.append(True), evt.Skip()))
                 self.PopupMenu(popup)
                 popup.Destroy()
+                if len(clicked) == 0:
+                    self.videoWindow.playArea = (-1, -1) # disable left up playback
+                self.SetVideoStatusText()
         event.Skip()
 
     def OnSliderMiddleDown(self, event):
@@ -22890,7 +23230,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                             if (script.AVI.DisplayWidth, script.AVI.DisplayHeight) != (dw, dh):
                                 script.display_clip_refresh_needed = True
                                 #print((script.AVI.DisplayWidth, script.AVI.DisplayHeight))
-                            #print((dw, dh))
+                                #print((dw, dh))
 
         # Determine whether to hide the preview or not
         if self.previewWindowVisible:
@@ -23041,7 +23381,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         # this is the check whether the resize filter has set the correct size for fill or fit
         if not IsErrorClip and script.resizeFilter[0]:
             if script.resizeFilter[2] == 1 and script.AVI and script.AVI.resizeFilter and not self.splitView:
-                self.mainSplitter.UpdateSize()
                 try:
                     f, dw2, dh2, aw, ah = self.CalcResizeFilter(script, fitHeight=script.resizeFilter[3])
                 except:
@@ -23086,7 +23425,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if script.AVI:
             script.AVI.SetAudio(self.options['audioscrub'], self.options['audioscrubcount'], True)
         self.TabList_SelectItem(script)
-
 
     def OnNotebookPageChanging(self, event):
         def resetViewPos():
@@ -23560,7 +23898,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             lo = self.mainSplitter.GetSashPosition()
             hi = lo + self.mainSplitter.GetSashSize()
             if lo <= pos <= hi and self.mainSplitter.IsSplit():
+                self.mainSplitter.Refresh()
                 self.SetMinimumScriptPaneSize()
+                self.mainSplitter.Update()
                 if self.IsResizeFilterFitFill(script) or self.zoomwindow: # fit, fill
                     self.Freeze()
                     try:
@@ -23594,6 +23934,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     script.oldLastSplitVideoPos = script.lastSplitVideoPos
                     self.staticSplitVideoPos = script.lastSplitVideoPos
                     self.oldLastSplitVideoPos = script.lastSplitVideoPos
+
 
     def OnMiddleDownWindow(self, event):
         x, y = event.GetPosition()
@@ -23708,13 +24049,14 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             try:
                 self.SplitVideoWindow(forcefit=True, forcesize=resizewnd)
             finally:
+                self.mainSplitter.SetSashPosition(self.mainSplitter.GetSashPosition(), True) # if wrong set
                 self.TryThaw(self)
                 self.SaveLastSplitVideoPos()
                 # GPo new test: if on max view (mintextlines==0) zoom set to 1, resize after double click (normal view) the video window
                 if (self.mintextlines < 1) and (self.zoomfactor == 1) and self.VideoWindowResizeNeeded(checkzoom=True) \
                     and not self.IsResizeFilterFitFill(self.currentScript):
                         self.currentScript.lastSplitVideoPos = self.GetMainSplitterNegativePosition(forcefit=True)
-
+                wx.CallAfter(self.mainSplitter.Update)
 
     # GPo 2020, extern for multi use, and result for handling
     def ScrollSimilarTabsOrTabGroups(self, delta):
@@ -24121,7 +24463,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 if script.AVI:
                     self.PaintAVIFrame(dc, script, self.currentframenum, shift=False)
                 #else: dc.Clear()
-                self.videoWindow.SetWindowStyleFlag(wx.STATIC_BORDER|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
+                self.videoWindow.SetWindowStyleFlag(wx_BorderStyle|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
                 self.videoWindow.Reparent(self.videoSplitter)
                 wnd = self.videoSplitter.GetWindow1()
                 self.videoSplitter.ReplaceWindow(wnd, self.videoWindow)
@@ -24374,12 +24716,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 if self.mintextlines > 0:
                     self.oldLastSplitVideoPos = script.lastSplitVideoPos
                     script.oldLastSplitVideoPos = script.lastSplitVideoPos
-                self.mainSplitter.SetMinimumPaneSize(1)
                 self.mintextlines = 0
+                self.mainSplitter.SetMinimumPaneSize(1) # not self.SetMinimumScriptPaneSize(0) we must set the splitters panesize self
                 sash_pos = 1
             elif (shiftKey or toggleFullscreen):
                 pass
-            # Move the splitter to top (maximized view)
+            # Move the splitter to top (maximized view) see below self.SetMinimumScriptPaneSize(0)
             elif _getScriptSize(script) > int5 and not self.IsFullScreen() and not self.fullScreenWnd.IsFullScreen():
                 if self.mintextlines > 0:
                     self.staticSplitVideoPos = self.GetMainSplitterSplitPos()
@@ -24387,9 +24729,11 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     script.lastSplitVideoPos = self.staticSplitVideoPos
                     script.oldLastSplitVideoPos = self.staticSplitVideoPos
                     self.SaveZoom(script)
-                self.SetMinimumScriptPaneSize(0)
-                sash_pos = 1
+                self.mainSplitter.GetWindow1().SetMinSize((0, -1))
                 script.forceZoom = 2
+                sash_pos = 1
+                self.SetMinimumScriptPaneSize(0) # 0=Notebook visible, so splitter.GetMinimumPaneSize is Notenook height ~26
+                #self.mainSplitter.SetMinimumPaneSize(1) # Notebook is hiden only menubar is visible
             # reset maxView or fullsize to normal
             elif not self.fullScreenWnd.IsFullScreen():
                 self.SaveZoom(script)
@@ -24403,6 +24747,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         _saveLastZoom()
                     _closeFullscreen()
                     self.ShowFullScreen(show=not self.IsFullScreen(), style=wx.FULLSCREEN_NOCAPTION|wx.FULLSCREEN_NOMENUBAR|wx.FULLSCREEN_NOBORDER)
+                    """ test unsplit no splitter visible but you can not showing the script
+                    if self.IsFullScreen():
+                        self.mainSplitter.Unsplit(self.scriptNotebook)
+                    else:
+                        self.mainSplitter.SplitHorizontally(self.scriptNotebook, self.videoPane, script.lastSplitVideoPos)
+                    """
                     _sizeSdlWindow()
                 else:
                     # wxPython splitterWindow cannot be hiden, so we need a Fullscreen frame
@@ -24473,7 +24823,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             if setminpanesize: # must be set after Fullsize mode change (if multiline style)
                 self.SetMinimumScriptPaneSize()
             if sash_pos is not None:
-                self.mainSplitter.SetSashPosition(sash_pos)
+                pos = self.mainSplitter.GetMinimumPaneSize()
+                pos = max(sash_pos, pos)
+                self.mainSplitter.SetSashPosition(pos)
                 if self.mintextlines > 0 and sash_pos == 1: # must be stored if zoomwindow else getmainsplitternegative value is used
                     script.lastSplitVideoPos = self.GetMainSplitterSplitPos()
         finally:
@@ -24563,7 +24915,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             finally:
                 self.TryThaw(self.videoWindow)
         else:
-            self.videoWindow.playArea = (-1, -1) # disable for one mouse up event after context menu
+            #self.videoWindow.playArea = (-1, -1) # disable for one mouse up event after context menu (Now disabled on def OnContextMenu)
             event.Skip() # show context menu
 
     def OnMiddleDownVideoWindow(self, event):
@@ -24574,13 +24926,19 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         script = self.currentScript
         playArea = True if self.videoWindow.playArea != (-1, -1) else None # after right mouse up playArea is -1
         if self.fullScreenWnd.IsFullScreen():
+            _hide = False
             if self.fullScreenSizer.IsShown(self.videoControls): # hide the timeline
                 if (self.options['playbackarea'] > 0) and self.options['leftclickplay']:
                     if event.GetPosition()[1] <= (self.videoWindow.GetClientRect()[3] - self.options['playbackarea']): # hide only if mouse not in playArea
-                        self.zoom_antialias = False
-                        self.fullScreenSizer.Show(self.videoControls, False)
-                        self.fullScreenSizer.Layout()
-                        self.ResetZoomAntialias()
+                        _hide = True
+                else:
+                    _hide = True
+                if _hide:
+                    self.zoom_antialias = False
+                    self.fullScreenSizer.Show(self.videoControls, False)
+                    self.fullScreenSizer.Layout()
+                    self.ResetZoomAntialias()
+
         """
         if self.hideToolbarOnClick.GetValue() and self.vwToolbarSizer.IsShown(self.vwToolbar):
             self.vwToolbarSizer.Show(self.vwToolbar, False)
@@ -24678,6 +25036,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         event.Skip()
 
     def OnLeftUpVideoWindow(self, event):
+        pos = event.GetPosition() # !! wx.GetMousePosition gets the screen position
         if self.videoWindow.HasCapture():
             try:
                 self.videoWindow.ReleaseMouse()
@@ -24695,22 +25054,25 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 if (self.currentScript.previewFilterIdx > 0) and not self.ComparePreviewFilterDict(): # then update the slider
                     self.IdleCallDict['UpdateUserSliders'] = self.UpdateUserSliders()
         """
-
         if not self.cropDialog.IsShown():
             self.zoom_antialias = self.options['zoom_antialias']
             if (self.zoomfactor != 1) and self.zoom_antialias:
                 self.videoWindow.Refresh()
-
+            # playback on mouse up
             if (self.options['playbackarea'] > 0) and self.options['leftclickplay'] and self.videoWindow.playArea is not None:
-                pos = event.GetPosition()
-                if (pos == self.videoWindow.playArea):  # test same mouse point
+                xy = self.videoWindow.playArea # on event MouseDown
+                d = intPPI(4)
+                r = wx.Rect(xy[0]-d, xy[1]-d, d*2, d*2) # inflate 4 pix, 8 pix total
+                if r.Contains(pos): # test mouse point in range
                     cRect = self.videoWindow.GetClientRect()
-                    if wx.Rect(100,cRect[3]-intPPI(self.options['playbackarea']),
-                            cRect[2]-200,cRect[3]).Contains(pos):
+                    if wx.Rect(100, cRect[3]-intPPI(self.options['playbackarea']),
+                            cRect[2]-200, cRect[3]).Contains(pos):
                                 wx.CallAfter(self.PlayPauseVideo, forcePlay=False)
         event.Skip()
 
     # required, or LeaveVideoWindow will lose its functionality after a certain period of time if wx Leav_Window is used
+    # No significant improvement; wxPython still loses the leaving event.
+    """
     def OnMouseEventsVideoWindow(self, event):
         if event.Leaving():
             if self.overlayData:
@@ -24732,23 +25094,19 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             event.Skip()
     """
     def OnMouseLeaveVideoWindow(self, event):
+        #event.Skip()
         if self.overlayData:
             self.ResetOverlay()
         if self.FindFocus() == self.currentScript:
             self.SetScriptStatusText()
-        if self.videoWindow.HasCapture():
-            try:
-                self.videoWindow.ReleaseMouse()
-            except:
-                pass
-            self.videoWindow.SetCursor(wx.StockCursor(wx.CURSOR_DEFAULT))
+        #self.videoWindow.SetCursor(wx.StockCursor(wx.CURSOR_DEFAULT))
         if event.LeftIsDown() and not self.cropDialog.IsShown() and \
             (self.zoomfactor != 1) and self.options['zoom_antialias']:
                 self.zoom_antialias = True
                 self.videoWindow.Refresh()
                 self.videoWindow.Update()
         event.Skip()
-    """
+
     def AutoPreviewGetNextPageIndex(self, reverse):
         curr = self.scriptNotebook.GetSelection()
         if reverse:
@@ -25356,7 +25714,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 gridSizer.Add(wx.StaticText(dlg, wx.ID_ANY, key), 0, 0)
                 gridSizer.Add(wx.StaticText(dlg, wx.ID_ANY, '  -  '+value), 0, 0)
             staticBoxSizer.Add(gridSizer, 0, wx.LEFT|wx.RIGHT, intPPI(20))
-        noteText = wx.StaticText(dlg, wx.ID_ANY, _('Note: The "\\t\\t" or "\\T\\T" is used to separate the left and right portions of the status bar\n         message.'))
+        noteText = wx.StaticText(dlg, wx.ID_ANY, _('Note:\nThe "\\t\\t" is used to separate the left and right portions of the status bar message.'))
         sizer = wx.BoxSizer(wx.VERTICAL)
         sizer.Add(label, 0, wx.BOTTOM, intPPI(5))
         sizer.Add(textCtrl, 0, wx.EXPAND|wx.BOTTOM, intPPI(5))
@@ -25436,7 +25794,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if not hasattr(win,'contextMenu'): # script tooltip
             return
         self.lastContextMenuWin = win
-        self.videoWindow.playArea = (-1, -1) # disable left up playback
+        if scriptContextMenu:
+            self.videoWindow.playArea = (-1, -1) # disable left up playback
 
         if not scriptContextMenu:
             if win == self.videoWindow:
@@ -25496,7 +25855,15 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             d = {} # do not use self.previewFilterDict or SplitClip cannot find changes
             self.UpdatePreviewFilterMenu(self.ParseScriptPreviewFilters(d))
         try:
+            try: # sometimes python error: C++ part AvsStyledTextCtrl is deleted, why?
+                if not hasattr(win.contextMenu, 'clicked'):
+                    win.contextMenu.Bind(wx.EVT_MENU, lambda evt: (win.contextMenu.clicked.append(True), evt.Skip()))
+            except:
+                pass
+            win.contextMenu.clicked = []
             win.PopupMenu(win.contextMenu, pos)
+            if len(win.contextMenu.clicked) == 0:
+                self.videoWindow.playArea = (-1, -1) # disable left up playback
         except AttributeError:
             pass
             #~ print>>sys.stderr, _('Error: no contextMenu variable defined for window')
@@ -25537,6 +25904,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
     def OnFocusVideoWindow(self, event):
         self.SetVideoStatusText()
         self.UpdateTabImages()
+        if self.options['scripthidescroll']:
+            self.currentScript.SetUseHorizontalScrollBar(False)
         #if self.zoomwindow or self.currentScript.lastSplitVideoPos is None: # GPo wx.2.9 GPo new disabled v 2.7.8.4 beta 6
             #self.SaveLastSplitVideoPos()
         event.Skip()
@@ -25880,12 +26249,22 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     wnd.Destroy()
                 except:
                     sys.exit()
-
-        try: # Avisynth API 11 hangs if only Destroy() is called. API 11 is a diva
+        tmp = []
+        try:
             for i in range(self.scriptNotebook.GetPageCount()):
                 script = self.scriptNotebook.GetPage(i)
+                # get opened scripts
+                if script.AVI is not None:
+                    tmp.append(script.filename or self.scriptNotebook.GetPageText(i))
+                # Avisynth API 11 hangs if only Destroy() is called. API 11 is a diva
                 if not self.AviFree(script):
                     sys.exit() # if the audio is not released
+            if tmp:
+                try: # save opened scripts for preload on next session
+                    with open(os.path.join(self.programdir, 'lastopen.dat'), mode='wb') as f:
+                        cPickle.dump(tmp, f, protocol=0)
+                except:
+                    pass
         except:
             sys.exit()
 
@@ -26333,7 +26712,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
             # GPo, now compare it with the marked part
             if self.getCleanText('\n'.join(newlines), False).rstrip() != orgtxt:
-                ID = self.MessageDialog(self, _('AvsPmod marked script and original script different.\n\n' +
+                ID = wxp.MessageDlgTop(self, _('AvsPmod marked script and original script different.\n\n' +
                                                'If you load the marked script:\n'
                                                'Changes made with another editor are not visible and will be lost when saving again.\n\n' +
                                                'If you not load the marked script:\n'+
@@ -27321,11 +27700,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             script = self.currentScript
 
             if startup:
+                self.VideoControlButtonsRefresh()
                 if self.options['bookmarksfromscript']:
                     c = len(self.BookmarkDictFromScript(script))
                     if (c > 0) and (c != len(script.bookmarks)):
                         s = 'Script and tab bookmarks count different\nTab: %i, Script: %i\nTab bookmarks has ben set' % (len(script.bookmarks), c)
-                        wx.CallAfter(wxp.MessageDlgTop, self, s, _('Information'), style=wx.OK|wx.ICON_INFORMATION)
+                        wx.CallAfter(wx.MessageBox, s, _('Information')) # not use wxp.MessageBox else vcontrol buttons disabled
                 self.SetTabBookmarks(script.bookmarks)
             else:
                 if self.options['bookmarksfromscript']:
@@ -28773,7 +29153,17 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         statusBar.SetStatusWidths([-1, width])
         statusBar.SetStatusText(text, 1)
 
-    def SetVideoStatusText(self, frame=None, primary=True, addon='', addon0=''):
+    def SetStatusText(self, text, number=0):
+        sb = self.GetStatusBar()
+        if sb:
+            sb.SetStatusText(text, number)
+
+    def SetStatusWidths(self, widths):
+        sb = self.GetStatusBar()
+        if sb:
+            sb.SetStatusWidths(widths)
+
+    def SetVideoStatusText(self, frame=None, primary=True, addon='', addon0='', use_timer=False):
         if self.cropDialog.IsShown():
             self.SetVideoCropStatusText()
             return
@@ -28782,7 +29172,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if not frame:
             frame = self.videoSlider.GetValue()
 
-        """ for playback speed test only
+        """ #for playback speed test only
         self.SetStatusWidths([-1, 0])
         self.SetStatusText(addon0)
         self.SetStatusText('', 1)  # wx 2.9 bug
@@ -28808,33 +29198,50 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             text = ' %s %i %s'  % (_('Frame'), frame, '[%i]' % self.timelineRange if self.timelineRange > 0 else '')
         text2 = text.rsplit('\\T\\T', 1)
         if primary:
+            statusBar = self.StatusBar
             if len(text2) == 2:
-                statusBar = self.GetStatusBar()
                 width = min(statusBar.GetClientSize()[0] - statusBar.GetTextExtent(text2[0])[0] - int6,
                             statusBar.GetTextExtent(text2[1])[0] + int18)
                 if width < 0:
                     width = 0
                 statusBar.SetStatusWidths([-1, width])
-                statusBar.SetStatusText(text2[0], 0)
-                statusBar.SetStatusText(text2[1], 1)
+                statusBar.SetStatusText(text2[0], 0, use_timer=use_timer)
+                statusBar.SetStatusText(text2[1], 1, use_timer=use_timer)
             else:
-                self.SetStatusText('', 1)  # wx 2.9 bug
-                self.SetStatusWidths([-1, 0])
-                self.SetStatusText(text)
+                statusBar.SetStatusText('', 1, use_timer=use_timer)
+                statusBar.SetStatusWidths([-1, 0])
+                statusBar.SetStatusText(text, use_timer=use_timer)
 
         if self.separatevideowindow:
+            videoStatusBar = self.videoStatusBar
             if len(text2) == 2:
-                width = min(self.videoStatusBar.GetClientSize()[0] - self.videoStatusBar.GetTextExtent(text2[0])[0] - int6,
-                            self.videoStatusBar.GetTextExtent(text2[1])[0] + int18)
+                width = min(videoStatusBar.GetClientSize()[0] - videoStatusBar.GetTextExtent(text2[0])[0] - int6,
+                            videoStatusBar.GetTextExtent(text2[1])[0] + int18)
                 if width < 0:
                     width = 0
-                self.videoStatusBar.SetStatusWidths([-1, width])
-                self.videoStatusBar.SetStatusText(text2[0], 0)
-                self.videoStatusBar.SetStatusText(text2[1], 1)
+                videoStatusBar.SetStatusWidths([-1, width])
+                videoStatusBar.SetStatusText(text2[0], 0)
+                videoStatusBar.SetStatusText(text2[1], 1)
             else:
-                self.videoStatusBar.SetStatusText('', 1)  # wx 2.9 bug
-                self.videoStatusBar.SetStatusWidths([-1, 0])
-                self.videoStatusBar.SetStatusText(text)
+                videoStatusBar.SetStatusWidths([-1, 0])
+                videoStatusBar.SetStatusText('', 1)
+                videoStatusBar.SetStatusText(text)
+
+    def SetVideoStatusTextFast(self, frame=None, primary=True, addon='', addon0=''):
+        script = self.currentScript
+        if not frame:
+            frame = self.videoSlider.GetValue()
+        if script.AVI and not script.AVI.IsErrorClip():
+            framecount = script.AVI.Framecount
+            text = addon0 + ' %s %i/%i %s'  % (_('Frame'), frame, framecount, '[%i]' % self.timelineRange if self.timelineRange > 0 else '')
+            self.StatusBar.SetStatusWidths([-1, 0])
+            self.StatusBar.SetStatusText('', 1, use_timer=True)
+            self.StatusBar.SetStatusText(text, 0, True, True)
+            if self.separatevideowindow:
+                self.videoStatusBar.SetStatusText('', 1, use_timer=True)
+                self.videoStatusBar.SetStatusText(text, 0, True, True)
+        else:
+            self.SetVideoStatusText(frame, primary, addon, addon0)
 
     def SetVideoCropStatusText(self):
         int6 = intPPI(6)
@@ -28958,7 +29365,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 pixelclr = pixelrgb
         else:
             pixelpos, pixelhex, pixelrgb, pixelrgba, pixelyuv, pixelyuva, pixelclr = '', '', '', '', '', '', ''
-        frameratenum, framerateden, audiorate, audiolength, audiochannels, audiobits, colorspace, parity, bitdepth = v.FramerateNumerator, v.FramerateDenominator, v.Audiorate, v.Audiolength, v.Audiochannels, v.Audiobits, v.Colorspace, v.GetParity, v.bits_per_component
+        frameratenum, framerateden, audiorate, audiolength, audiochannels, audiobits, colorspace, parity, bitdepth, videofloat16 = v.FramerateNumerator, v.FramerateDenominator, v.Audiorate, v.Audiolength, v.Audiochannels, v.Audiobits, v.Colorspace, v.GetParity, v.bits_per_component, v.IsFloat16
         if v.IsFrameBased:
             fieldframebased = _('Frame Based')
         else:
@@ -28991,7 +29398,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             aspectratio = '4:3'
         elif aspectratio == '1.778:1':
             aspectratio = '16:9'
-
+        if videofloat16:
+            bitdepth = 'f-' + str(bitdepth)
         return locals()
 
     def ParseVideoStatusBarInfo(self, info):
@@ -29316,7 +29724,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if self.fullScreenWnd.IsFullScreen():
             self.xo = self.yo = intPPI(5)
             script = self.currentScript
-            self.videoWindow.SetWindowStyleFlag(wx.STATIC_BORDER|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
+            self.videoWindow.SetWindowStyleFlag(wx_BorderStyle|wx.WANTS_CHARS|wx.FULL_REPAINT_ON_RESIZE)
             self.videoWindow.Reparent(self.videoSplitter)
             wnd = self.videoSplitter.GetWindow1()
             self.videoSplitter.ReplaceWindow(wnd, self.videoWindow)
@@ -29733,7 +30141,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             lastaudioframe = script.lastFramenum
             self.currentframenum = framenum
 
-            if framenum in script.bookmarks: #~self.GetBookmarkFrameList():
+            if framenum in script.bookmarks:
                 color = wx.RED
                 if self.bellAtBookmark and framenum != script.lastFramenum:  # GPo
                     wx.Bell()
@@ -30030,15 +30438,17 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if self.separatevideowindow:
             if not self.videoDialog.IsShown():
                 def videoWndShow():
+                    # FLICKER on show
                     self.zoom_antialias = False
                     self.videoDialog.SetTransparent(0)
-                    # ShowWithoutActivating doesn't store the state, you can afeter that not check the state it always returns Maximazed=True
+                    # ShowWithoutActivating doesn't store the state, you can not check the state it always returns Maximazed=True
                     self.videoDialog.Freeze()
                     self.videoDialog.Show()
                     self.videoWindow.SetFocus()
                     self.ResetZoomAntialias()
-                    self.videoDialog.Thaw()
                     self.videoDialog.SetTransparent(255)
+                    self.videoDialog.Thaw()
+
                 self.UpdateScriptTabname(script=script)
                 # we need CallAfter, otherwise thread dialog is not closed if dialog is shown
                 #wx.GetApp().ProcessIdle() # TODO must test it, thread dialog should closed after Process idle
@@ -30058,6 +30468,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
     def SplitVideoWindow(self, pos=None, forcefit=False, forcesize=False):
         if self.fullScreenWnd_IsShown or not self.currentScript.AVI:
             return
+        #if self.IsFullScreen() and not forceSplit: test splitter unsplit in Fullscreen
+            #return
         script = self.currentScript
         error = script.AVI.IsErrorClip()
         savepos = False
@@ -30097,6 +30509,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if not isinstance(sash_pos, int):
             return
 
+        # Check the minimum Panesize for the splitter
+        if sash_pos > 0:
+            sash_pos = max(sash_pos, self.mainSplitter.GetMinimumPaneSize())
+
         if self.mainSplitter.IsSplit():
             self.mainSplitter.SetSashPosition(sash_pos)
         else:
@@ -30104,10 +30520,11 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 self.mainSplitter.SplitHorizontally(self.scriptNotebook, self.videoPane, sash_pos)
             else:
                 self.mainSplitter.SplitVertically(self.scriptNotebook, self.videoPane, sash_pos)
-
         if not self.IsFullScreen() and (self.mintextlines > 0) and not error:
-            if savepos or script.lastSplitVideoPos is None: # GPo new
+            if savepos or script.lastSplitVideoPos is None:
                 self.SaveLastSplitVideoPos()
+
+        self.mainSplitter.on_paint(None)
 
         if self.options['sdlwindowdocking'] > 0:
             self.OnVideoWindowSize()
@@ -30442,13 +30859,40 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         #gc.collect()
         return True
 
+    """ old, good but splitter must be moved to calc the value
     def SplitPosToSize(self, splitpos):
+        if splitpos > 0:
+            splitpos = max(splitpos, self.mainSplitter.GetMinimumPaneSize())
         spos = self.mainSplitter.GetSashPosition()
         self.mainSplitter.SetSashPosition(splitpos, redraw=False)
         pos = self.mainSplitter.GetSashPosition() -\
             self.mainSplitter.GetClientSize()[self.mainSplitter.GetSplitMode() == wx.SPLIT_HORIZONTAL]
-        self.mainSplitter.SetSashPosition(spos, redraw=False)
+        self.mainSplitter.SetSashPosition(spos, redraw=True)
+        self.mainSplitter.on_paint(None) # else flicker
         return abs(pos) - (5 + self.mainSplitter.GetSashSize()//2)
+    """
+    #""" new, splitter is not moved but we must repaint the splitter on SplitVideoVindow
+    def SplitPosToSize(self, splitpos):
+        if splitpos > 0:
+            splitpos = max(splitpos, self.mainSplitter.GetMinimumPaneSize())
+        is_horizontal = (self.mainSplitter.GetSplitMode() == wx.SPLIT_HORIZONTAL)
+        total_size = self.mainSplitter.GetClientSize()[is_horizontal]
+        sash_size = self.mainSplitter.GetSashSize()
+        min_pane = self.mainSplitter.GetMinimumPaneSize()
+        border = 5
+
+        # Wie SetSashPosition: negative Werte vom Rand abziehen
+        if splitpos < 0:
+            pos = total_size + splitpos
+        else:
+            pos = splitpos
+
+        # Auf die exakten wx.SplitterWindow-Grenzen klemmen
+        # (wx erlaubt mindestens min_pane, und maximal total_size - sash_size - min_pane)
+        max_pos = max(min_pane, total_size - sash_size - min_pane)
+        clamped_pos = max(min_pane, min(pos, max_pos))
+        return max(0, (total_size - clamped_pos) - (border + sash_size // 2))
+   # """
 
     # calculate the resize values, only for spezial cases (fullscreen, splitter pos, mintextlines)
     # normaly pyavs AVI clip calculates the values
@@ -30471,12 +30915,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             if splitpos is not None and not self.splitView and not self.separatevideowindow:
                 if self.mainSplitter.GetSplitMode() == wx.SPLIT_HORIZONTAL:
                     cSize[1] = self.SplitPosToSize(splitpos)
-                    if self.mainSplitter.GetSashPosition() < 5: # hm.. must recalc
-                        cSize[1] +=2
+                    #if self.mainSplitter.GetSashPosition() < 5: # hm.. must recalc
+                        #cSize[1] +=2
                 else:
                     cSize[0] = self.SplitPosToSize(splitpos)
-                    if self.mainSplitter.GetSashPosition() < 5:
-                        cSize[0] +=2
+                    #if self.mainSplitter.GetSashPosition() < 5:
+                        #cSize[0] +=2
 
         if cSize[0] < 12 or cSize[1] < 12:
             return
@@ -30769,6 +31213,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             wx.MilliSleep(30) # wait a little, give priority to the main thread
 
             if useFastClip and script.AVI is not None:
+                script.AVI.displayFilter = displayFilter
+                #script.AVI.error_message = None
                 if script.AVI.CreateFastClip(scripttxt=scripttxt,useSplitClip=useSplitClip,previewFilter=previewFilter,matrix=matrix,
                                              readmatrix=readmatrix,interlaced=interlaced,swapuv=swapuv,bit_depth=bit_depth):
                     AVI = script.AVI
@@ -31196,6 +31642,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     resizeFilter = self.GetResizeFilterInfo(script, splitpos=splitpos) if not resizeFilterInfo else resizeFilterInfo
                     useSplitClip = self.SplitClipCtrl.IsActive and boolOldAVI and self.options['usesplitclip']
                     script.disableFastClipOnce = False # reset fast clip
+                    script.display_clip_refresh_needed = False
 
                     if script == self.currentScript:
                         self.GetStatusBar().SetStatusText(_('Initialize clip. %s') % (self.ShowFreeMemory(returnStr=True)))
@@ -31214,6 +31661,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                             return None
                     else:
                         if useFastClip:
+                            script.AVI.displayFilter = displayFilter
+                            #script.AVI.error_message = None
                             if not script.AVI.CreateFastClip(self.getCleanText(scripttxt),useSplitClip=useSplitClip,previewFilter=previewFilter,matrix=script.matrix,
                                                             readmatrix=readmatrix,interlaced=self.interlaced,swapuv=self.swapuv,bit_depth=self.bit_depth):
                                 if not self.AviFree(script):
@@ -31276,19 +31725,24 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
             # end refresh Avi
             if script.display_clip_refresh_needed and not boolNewAVI:
+                splitterpos = None
                 script.display_clip_refresh_needed = False
+                script.AVI.error_message = None
                 boolOldAVI = True
                 if showCursor and not wx.IsBusy():
                     wx.BeginBusyCursor()
                 script.oldDisplayClipSize = (script.AVI.DisplayWidth, script.AVI.DisplayHeight)
                 # display filter
                 script.AVI.displayFilter = getDisplayFilter()
-                # resizeFilter check the needed size
-                if self.IsResizeFilterFitFill(script) and not resizeFilterInfo and (self.options['resizevideowindow'] != 2) \
-                    and (self.mintextlines > 0) and not self.fullScreenWnd_IsShown and not script.AVI.IsErrorClip():
+                # resizeFilter check the needed size (changed 22.12.2026)
+                if self.IsResizeFilterFitFill(script) and not resizeFilterInfo and (self.options['resizevideowindow'] != 2):
+                    if (self.mintextlines > 0) and not self.fullScreenWnd_IsShown and not script.AVI.IsErrorClip():
                         splitterpos = script.lastSplitVideoPos
-                else:
-                    splitterpos = None
+                    else:
+                        if self.mintextlines == 0:
+                            splitterpos = 1
+                        else:
+                            splitterpos = script.oldLastSplitVideoPos
 
                 resizeFilter = self.GetResizeFilterInfo(script, splitpos=splitterpos) if not resizeFilterInfo else resizeFilterInfo
                 script.AVI.SetResizeFilter(resizeFilter)
@@ -32258,9 +32712,26 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
         def OnMouseWheelUserSlider(event): # Win10 sets automatically the focus on the object under the cursor, so disable it
             if event.LeftIsDown():
+                """ old
                 if self.currentScript.previewFilterIdx == slider.prevFilterIdx: # disable mouse wheel on preview filters
                     return
                 event.Skip()
+                """
+                # GPo new test
+                if slider.inProgress:
+                    return
+                slider.inProgress = True
+                try:
+                    # ? why mouse wheel forward = slider backwards (to left) ? Idiotic ! (forward is from left to Right, from lower to Upper, from Down to Up)
+                    #event.m_wheelRotation = -event.m_wheelRotation #wx bug, cannot change property is missing
+                    rotation = event.GetWheelRotation()
+                    if rotation > 0: newvalue = slider.Increment()
+                    elif rotation < 0: newvalue = slider.Decrement()
+                    valTxtCtrl.SetLabel(strTemplate % newvalue)
+                    if (self.currentScript.previewFilterIdx == slider.prevFilterIdx) and not wx.GetKeyState(wx.WXK_CONTROL):
+                        UserSliderVideoUpdateNew(slider)
+                finally:
+                    slider.inProgress = False
             else:
                 self.currentSliderWindow.GetEventHandler().ProcessEvent(event) # block change with wheel and scroll slider window
         """
@@ -32780,7 +33251,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         def OnTextEnter(event):
             self.SetNewAvsValue(textCtrl, textCtrl.GetValue())
         def OnMouseWheel(event):
-            if event.LeftIsDown(): # else on window scrolling ctrl changed if mouse over a ctrl
+            if event.LeftIsDown():
                 Ctrl = wx.GetKeyState(wx.WXK_CONTROL)
                 rotation = event.GetWheelRotation()
                 val = textCtrl.GetValue().strip()
@@ -32944,7 +33415,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             pos -= 1
         return script.GetTextRange(posA, posB), posA, posB
 
-    def OnSliderUpdate(self, event):
+    def OnSliderUpdate(self, event=None):
         wx.CallAfter(self.UpdateUserSliders, forceUpdate=True)
 
     def SliderAddToggleTag(self, name):
@@ -33372,6 +33843,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.defineScriptFilterInfo()
             for i in xrange(self.scriptNotebook.GetPageCount()):
                 self.scriptNotebook.GetPage(i).Colourise(0, 0)
+            wx.CallAfter(self.UpdateUserSliders, forceUpdate=True)
         dlg.Destroy()
 
     def OnSliderLabelSettings(self, event):
@@ -33602,7 +34074,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
     def ResetOverlay(self, force=True):
         if self.overlayData:
             try:
-                x,y,s,t = self.overlayData
+                x,y,s,t,st = self.overlayData
+                #if st and time.time() < t-0.1: # test for static
+                    #return
                 int12 = intPPI(12)
                 if force or time.time() >= t:
                     self.overlayData = None
@@ -33614,6 +34088,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     yy = 18 if y < cSize[1]//2 else cSize[1]-(int12*2)-int12
                     self.videoWindow.RefreshRect(wx.Rect(xx, yy, xx+fw+20, yy+fh+10))
                 elif t > 0:
+                    self.overlayData = (x,y,s,t,False)
                     wx.CallLater(500, self.ResetOverlay, force=True)
             except:
                 self.overlayData = None
@@ -33621,14 +34096,14 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
     def SetOverlay(self, x, y, text, timeout=1500, static=False):
         if text:
             self.ResetOverlay(force=True)
-            self.overlayData = (x, y, text, time.time()+timeout/1000 if timeout > 100 else 0)
+            self.overlayData = (x, y, text, time.time()+timeout/1000 if timeout > 100 else 0, static)
             self.DrawOverlay()
             if timeout > 100:
                 wx.CallLater(timeout, self.ResetOverlay, force=False)
 
     def DrawOverlay(self):
         try:
-            x,y,s,t = self.overlayData
+            x,y,s,t,st = self.overlayData
         except:
             self.overlayData = None # except cant be if playback with RLock or AsyncCall is performed
             return
@@ -34853,7 +35328,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         wx.Yield()
         self.Lock.release()
 
-    # do not set reCall outside !! must be 0
     #@AsyncCallWrapper
     def PlayPauseVideo(self, debug_stats=False, refreshFrame=True, forceStop=None, focus=True, forcePlay=True):
         """Play/pause the preview clip"""
@@ -34887,6 +35361,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
         if self.playing_video or forceStop:
             if self.stoping_play: # avoid more then one access eg. wx.GetApp().ProcessPendingEvents()
                 return
+
+            #busy = wx.BusyCursor()
             try:
                 self.stoping_play = True
                 self.playing_video = False
@@ -34902,40 +35378,54 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     self.play_timer.Stop()
 
                 script = self.currentScript
+                disabler = wx.WindowDisabler()
+                try:
+                    if self.PlayThread_Running(script, prompt=False):
+                        th = script.PlayThread
+                        th.onClosing = True
+                        try:
+                            t = time.time() + 6.0
+                            while th.isAlive() and th.running == 1 and time.time() <= t:
+                                try:
+                                    wx.GetApp().Yield(onlyIfNeeded=True)
+                                except:
+                                    pass
+                                #if wx.GetApp().HasPendingEvents():
+                                    #wx.GetApp().ProcessPendingEvents()
+                                th.join(0.1)
+                        finally:
+                            th.onClosing = False
 
-                if self.PlayThread_Running(script, prompt=False):
-                    th = script.PlayThread
-                    th.onClosing = True
-                    try:
-                        t = time.time() + 6.0
-                        while th.isAlive() and th.running == 1 and time.time() <= t:
-                            if wx.GetApp().HasPendingEvents():
-                                wx.GetApp().ProcessPendingEvents()
-                            th.join(0.1)
-                    finally:
-                        th.onClosing = False
+                    if self.AviThread_Running(script, prompt=False, checkFrameThread=False):
+                        script.AviThread.join(4.0)
 
-                if self.AviThread_Running(script, prompt=False, checkFrameThread=False):
-                    script.AviThread.join(4.0)
-
-                if self.FrameThread_Running(script, prompt=False):
-                    th = script.FrameThread
-                    t = time.time() + 5.0
-                    while th.isAlive() and th.IsRunning() and time.time() <= t:
-                        wx.MilliSleep(20)
+                    if self.FrameThread_Running(script, prompt=False):
+                        th = script.FrameThread
+                        t = time.time() + 5.0
+                        while th.isAlive() and th.IsRunning() and time.time() <= t:
+                            try:
+                                wx.GetApp().Yield(onlyIfNeeded=True)
+                            except:
+                                pass
+                            wx.MilliSleep(20)
+                finally:
+                    del disabler
 
                 self.zoom_antialias = self.options['zoom_antialias']
                 self.play_button.SetBitmapLabel(self.bmpPlay)
-                self.play_button.Refresh()
+                #self.play_button.Refresh()
                 if self.separatevideowindow:
                     self.play_button2.SetBitmapLabel(self.bmpPlay)
-                    self.play_button2.Refresh()
+                    #self.play_button2.Refresh()
+                self.VideoControlButtonsRefresh()
+                nr = self.currentframenum
+
+                self.videoSlider.SetValue(nr)
 
                 if refreshFrame:
                     if self.previewOK():
-                        self.ShowVideoFrame(self.currentframenum, forceLayout=True, focus=focus)
+                        self.ShowVideoFrame(nr, forceLayout=True, focus=focus)
                 else:
-                    nr = self.GetFrameNumber()
                     if self.frameTextCtrl.GetLineText(0) == str(nr) and nr in script.bookmarks:
                         self.frameTextCtrl.SetForegroundColour(wx.RED)
                         self.frameTextCtrl.Refresh()
@@ -34996,7 +35486,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         self.loop_end = min(stop, self.videoSlider.GetVirtualMax())
                         self.loop_start = min(start, self.loop_end -3)
 
-            if self.currentframenum == script.AVI.Framecount - 1:
+            if (self.currentframenum == script.AVI.Framecount - 1) or (self.currentframenum >= self.videoSlider.GetVirtualMax()):
                 # GPo 2020, continue playing from loop_start or frame 0
                 fr = self.loop_start if self.loop_start > -1 else self.videoSlider.startOffset
                 if not self.ShowVideoFrame(framenum=fr, focus=False, forceLayout=True, forceCursor=self.ScriptChanged(script)) \
@@ -35179,7 +35669,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 evFinish = threading.Event()
                 audioLock = threading.Lock()
                 global audio_clear
+                global gui_updating
                 audio_clear = False
+                gui_updating = False
 
                 def FrameError(idx, script, errmsg, framenum):
                     self.PlayPauseVideo(refreshFrame=False, forceStop=True)
@@ -35231,9 +35723,12 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         if self.separatevideowindow:
                             self.videoSlider2.SetValue(frame)
                             self.frameTextCtrl2.Replace(0, -1, str(frame))
-                        self.SetVideoStatusText(frame, primary=True, addon0=fps)
+                        self.SetVideoStatusText(frame, primary=True, addon0=fps, use_timer=False)
                     except:
                         pass
+                    finally:
+                        global gui_updating
+                        gui_updating = False
 
                 # default painting with AsyncCall
                 def paintFrame(script, frame, fps):
@@ -35248,10 +35743,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 def renderFrameSafe(script, frame, fps):
                     updateCtrls(frame, fps)
                     return self.sdlWindow.Render(script.AVI, frame)
-
-                # only used if RLock painting (self.PaintAVIFrameLocked) or sdl fast rendering, then update the controls with a separate thread and AsyncCall
-                def th_Update(frame, fps):
-                    AsyncCall(updateCtrls, frame, fps).Wait()
 
                 # fetch the audio buffers in one thread
                 def th_get_audio_buffer(avsAudio, clip, q, audioMixer, evStopAudio, buffercount, audiothread, channels, numpydtype, centermix):
@@ -35455,6 +35946,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 def play(frame, interval, factor):
                     # TODO test global vs. lockal variable speed
                     global audio_clear
+                    global gui_updating
                     #log = []
                     clip = script.AVI.display_clip
                     vi = script.AVI.vi_d
@@ -35473,7 +35965,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                     playAudioTh = None
                     auto_drop = (drop_count == 1) and (self.play_speed_factor != 'max')
                     play_speed_factor = self.play_speed_factor
-                    updateTh = threading.Thread() # only if PainAVIFrameLocked used else remove it and remove it also on loop end
                     if self.options['playaudio'] and vi.has_audio() and (play_speed_factor == 1 or self.options['playaudiospeed'] > 0):
                         avsAudio = AvsAudio(self)
                         chn = vi.nchannels
@@ -35542,6 +36033,9 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                         play_initial_time = time.clock()
 
                     startTime = time.clock()
+                    gui_updating = False
+                    last_gui_update = 0
+
                     try:
                         if self.stoping_play:
                             self.playing_video = False
@@ -35552,7 +36046,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                             except:
                                 fps = 0.00
                             sfps = 'fps %4.2f ' % fps
-                            #sfps = 'fps %4.2f buf %i' % (fps, q_audio.count)
+                            #sfps = 'fps %4.2f buf %i' % (fps, q_audio.count) # test: show audio buffer count
 
                             if auto_drop:
                                 if play_speed_factor > 1:
@@ -35674,7 +36168,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
                                 '''exact same routine end'''
 
-                                if renderSafe:
+                                if renderSafe: # + updateCtrls
                                     re = AsyncCall(renderFrameSafe, script, frame, sfps).Wait()
                                     if not re:
                                         if re is None: # then error
@@ -35696,10 +36190,13 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                                         wx.CallAfter(FrameError, 1, script, errmsg, frame)
                                         break
 
-                                    if not updateTh.isAlive():
-                                        updateTh = threading.Thread(target=th_Update, args=(frame, sfps,))
-                                        updateTh.daemon = True
-                                        updateTh.start()
+                                    # updateCtrls
+                                    if not gui_updating:
+                                        now = time.clock()
+                                        if (now - last_gui_update >= 0.033): # 0.033 max 30.3 updates per sec.
+                                            gui_updating = True
+                                            last_gui_update = now
+                                            wx.CallAfter(updateCtrls, frame, sfps)
 
                                 # On strong filters and prefetch, getting audio causes problems if the frame not read here
                                 if avsAudio and not audio_clear:
@@ -35817,11 +36314,13 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
 
                             ### end get frame and draw routines ###
 
-                            # use it only if self.PaintAVIFrameLocked is used !!! else slower
-                            if not sdlWindow and not updateTh.isAlive():
-                                updateTh = threading.Thread(target=th_Update, args=(frame, sfps,))
-                                updateTh.daemon = True
-                                updateTh.start()
+                            # updateCtrls (statusbar, video slider, frame text field)
+                            if not sdlWindow and not gui_updating:
+                                now = time.clock()
+                                if (now - last_gui_update >= 0.033): # 0.033 max 30.3 updates per sec.
+                                    gui_updating = True
+                                    last_gui_update = now
+                                    wx.CallAfter(updateCtrls, frame, sfps)
 
                             script.lastFramenum = frame
                             if not self.playing_video:
@@ -35874,11 +36373,8 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                             audioBufTh = None
                             q_audio.clear()
                             q_audio = None
-                        if updateTh and updateTh.isAlive():
-                            updateTh.join(6)
-                            if updateTh.isAlive():
-                                errmsg = "(3) Play thread hangs, it's important that you save the scripts and restart the program!"
-                                wx.CallAfter(FrameError, 3, script, errmsg, frame)
+
+                        wx.CallAfter(self.SetVideoStatusText)
                         script.PlayThread.running = 0
                         self.playing_video = False
                         self.stoping_play = False
@@ -35896,6 +36392,7 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                 th.running = 1
                 th.onClosing = False
                 th.start()
+
 
             else: # wx.Timer on *nix.  There's some pending events issues
                 # TODO: fix/replace wx.Timer
@@ -38770,7 +39267,10 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             else:
                 msg = _(u'Preload in progress')
             parent = self if not self.IsIconized() else None
-            progress = wxp.ProgressDlg(parent, 'Preload: '+ title, msg, _('Waiting for clip initialization'), pos=(x,y), show=True)
+            progress = wxp.ProgressDlg(parent, 'Preload: '+ title, msg, _('Waiting for clip initialization'), pos=(x,y), show=False)
+            progress.Enable(False) # disable focus on show
+            progress.Show()
+            progress.Enable(True)
             progress.Start()
             ev.clear()
             th = threading.Thread(target=createclip, name='clip', args=(script, progress, txt, scripttext, workdir, filename, readmatrix, showDlg, ev,))
@@ -38843,7 +39343,6 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
             self.preloadLoopTh.Add(q)
             self.UpdateScriptTabname(script)
         del q
-
 
 
 class MainApp(wxp.App):

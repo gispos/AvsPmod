@@ -629,6 +629,9 @@ AVSC_API(int, avs_num_components)(const AVS_VideoInfo * p);
 AVSC_API(int, avs_component_size)(const AVS_VideoInfo * p);
 
 AVSC_API(int, avs_bits_per_component)(const AVS_VideoInfo * p);
+
+AVSC_API(int, avs_is_float16)(const AVS_VideoInfo * p);
+
 // end of Avisynth+ specific
 
 /////////////////////////////////////////////////////////////////////
@@ -1222,7 +1225,9 @@ struct AVS_Library {
   AVSC_DECLARE_FUNC(avs_num_components);
   AVSC_DECLARE_FUNC(avs_component_size);
   AVSC_DECLARE_FUNC(avs_bits_per_component);
- 
+  AVSC_DECLARE_FUNC(avs_is_float16);
+  
+
   ///////////////////////////////////////////////////////////////////////////////
   // Avisynth+ new interface elements from interface version 8
   // avs_subframe_planar with alpha support
@@ -1383,6 +1388,7 @@ AVSC_INLINE AVS_Library * avs_load_library() {
   AVSC_LOAD_FUNC(avs_num_components);
   AVSC_LOAD_FUNC(avs_component_size);
   AVSC_LOAD_FUNC(avs_bits_per_component);
+  AVSC_LOAD_FUNC(avs_is_float16);
   
 #ifdef AVS_H8 
   // frame properties

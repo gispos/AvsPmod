@@ -48,6 +48,51 @@ About Avisynth filter plugins *.dll naming:
  please rename this dll and replace the '-' with a '_'
 
 --------------------------
+Version 2.7.9.9 [2026-12-22] Christmas Edition - nicer and faster :)
+--------------------------
+*********************
+*** Dark mode is now the default if options.dat missing: script, video controls, slider window and the window splitters.
+*** If you prefer light mode:
+*** 1.) Under Options > Fonts and colors > Basic (1) select the custom theme 'Default'
+*** 2.) Go to Advanced 2 and switch off: 'Sidebar and window splitters color' and 'Video controls color'
+*** If the slider window should also be bright: Options > Program settings > User sliders > uncheck 'Enable slider window custom theme'
+*** And finally in the video window context menu, select your preferred color under 'Background color'.
+*********************
+* Added File > 'Open last opened tabs' preloads all tabs that were open when the program was closed (the last Session must be open).
+* Added copy and paste 'AbsoluteTime' in the framenumber edit field.
+- 'paste' should only be used in a script without filters or use 'Split Clip', as frames must be read in order to perform the search
+- and that can take a long time with slow filters.
+* Improved playback functionality when using the left mouse button.
+- following a selection from a context menu, the left mouse button now responds immediately upon the first click (on most popup menus).
+* Added 'Selections selector' to timeline context menu (file programdir\Tools\Additional\selections_selector.py must be present)
+* Changed: Playback with the left mouse button is now only possible if the area where the left mouse button is pressed and released is within 8 pixels.
+* Window splitters are now slightly darker in 'Dark mode', especially in 'Fullsize' mode it looks better. 
+- dark mode for script, video controls and window splitters is now the default if options.dat missing.
+- menu Options > Font and colors > Advansed 2+3 you can turn on/off or change the colors for splitters, video controls and the status bar.
+* Added to script context menu 'Hide scrollbar', default enabled: Hides the bottom scrollbar when the video window has focus. 
+- it becomes visible again when you click inside the script area and the text exceeds the available width.
+* Added to statusbar context menu 'Custom color', this is only intended for temporarily changing the color of the status bar.
+- as the default enabled, and the colors can be changed under Options > Fonts and colors > Advansed 3
+* Added to framenumber edit field context menu set colors > 'frame number background color'
+* Playback thread reworked. The playback can be faster but only on small video resolutions. 
+- if 'Fast YUV420 display conversion' enabled: for me old ~600 fps now ~800 fps with a small 720 x 576 video.
+- the larger the dimensions of the video, the less noticeable it becomes. The drawing process then acts as the bottleneck (ConvertToRGB32).
+- with a YUV420p8 video and the D3D window only (in Fullsize 2560x1440): old ~950 fps, now ~1300 fps
+- so, at FHD resolution and above, you will notice little to nothing at all.
+* If AvsPmod is started maximized, it should no longer flicker. I hope this works, please report any issues.
+* Removed: 'Use advanced frame thread', it is now always the default.
+* Bugfix load marked script.
+* Bugfix: If the DisplayFilter returned an error, no new clip was created when the filter was subsequently turned off (a script refresh was necessary).
+* Bugfix: If no area was set for left-mouse playback, the timeline could not be hidden in fullscreen mode.
+* BugFix: When a font & color backup was loaded, the font size was not applied.
+* Some other changes.
+
+--------------------------
+Version 2.7.9.8
+--------------------------
+* Skipped
+
+--------------------------
 Version 2.7.9.6 - 2.7.9.7 [2026-04-21] GPo
 --------------------------
 Version 2.7.9.7 [2026-04-21]

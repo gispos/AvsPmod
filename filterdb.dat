@@ -1523,12 +1523,12 @@ clip v,
 
 AGC_HDRAGC(
 clip,
-float "coef_gain"=1.0 (0.00 to 10.00 by 0.50),
-float "max_gain"=3.0 (0.00 to 10.00 by 0.50),
-float "min_gain"=1.0 (0.00 to 5.00 by 0.10),
-float "coef_sat"=1.0 (0.00 to 2.00 by 0.05),
-float "max_sat"=9.0 (0.00 to 10.00 by 0.10),
-float "min_sat"=0.0 (0.00 to 2.00 by 0.10),
+float "coef_gain"=1.0 (0.00 to 10.00),
+float "max_gain"=3.0 (0.00 to 10.00),
+float "min_gain"=1.0 (0.00 to 5.00),
+float "coef_sat"=1.0 (0.00 to 2.00),
+float "max_sat"=9.0 (0.00 to 10.00),
+float "min_sat"=0.0 (0.00 to 2.00),
 int "avg_lum"=128 (0 to 255),
 int "avg_window"=24 (0 to 120),
 float "corrector"=1.00 (0.30 to 1.00),
@@ -1544,6 +1544,54 @@ int "shift_v"=0 (-50 to 50),
 int "freezer"=-1,
 bool "shadows"=true,
 int "debug"=0 (0 / 1)
+)
+
+HDRAGC2_HDRAGC2(
+clip,
+float "coef_gain"=1.00 (0.00 to 10.00),
+float "max_gain"=3.00 (0.00 to 10.00),
+float "min_gain"=1.00 (0.00 to 5.00),
+float "coef_sat"=1.00 (0.00 to 2.00),
+float "max_sat"=9.00 (0.00 to 10.00),
+float "min_sat"=0.00 (0.00 to 2.00),
+int "avg_lum"=128 (0 to 255),
+int "avg_window"=24 (0 to 120),
+float "corrector"=1.00 (0.30 to 1.00),
+float "reducer"=0.0 (0.0 to 2.0),
+int "response"=100 (0 to 100),
+int "protect"=2 (0 / 1 / 2),
+int "mode"=2 (0 / 1 / 2),
+int "passes"=4 (1 / 2 / 3 / 4 / 5 / 6 / 7 / 8 / 9),
+float "black_clip"=0.00 (0.00 to 1.00),
+int "shift"=0 (-40 to 40),
+int "shift_u"=0 (-50 to 50),
+int "shift_v"=0 (-50 to 50),
+int "freezer"=-1,
+bool "shadows"=true,
+bool "legacy"=false,
+[int "full_range"=-1],
+[int "opt"=1],
+int "debug"=0 (0 / 1)
+)
+
+HDRAGC_Next_HDRAGCNext(
+clip,
+float "strength"=0.80 (0.00 to 2.00),
+float "protect_highlights"=0.80 (0.00 to 2.00),
+bool "auto_points"=true,
+float "temporal"=0.85 (0.00 to 2.00),
+string "temporal_mode"="iir" ("iir" / "window"),
+float "scene_cut"=0.35,
+float "scene_cut_low"=0.20,
+int "scene_cooldown"=3,
+float "local_mix"=1.0 (0.00 to 2.00),
+float "shadow_threshold"=0.35 (0.00 to 1.00),
+float "mask_gamma"=2.0 (0.1 to 10.0),
+int "levels"=4,
+string "chroma_mode"="luma_ratio" ("luma_ratio" / "simple"),
+int "output_bits"=0 (0 / 8 / 10 / 12 / 14 / 16),
+string "dither"="blue" ("none" / "ordered" / "blue"),
+string "show"="none" ("none" / "mask" / "base" / "lift")
 )
 
 asharp_aSharp(
@@ -1870,6 +1918,22 @@ int "resize_w"=0,
 int "resize_h"=0,
 int "fieldop"=0 (0 / 1 / 2),
 bool "debug"=false
+)
+
+DGHDRToSDR_DGHDRToSDR(
+clip,
+int "white"=1500 (10 to 10000 by 10),
+int "black"=0 (0 to 1000),
+float "gamma"=0.42 (0.01 to 1.00),
+float "hue"=0.00 (-1.00 to 1.00),
+float "r"=1.00 (0.00 to 2.00),
+float "g"=1.00 (0.00 to 2.00),
+float "b"=1.15 (0.00 to 2.00),
+float "tm"=0.90 (0.00 to 1.00),
+float "roll"=0.70 (0.00 to 1.00),
+bool "fulldepth"=false,
+string "impl"="255",
+string "mode"="pq" ("pq" / "hq")
 )
 
 DirectShowSource_DirectShowSource(
@@ -3810,22 +3874,6 @@ float "highsens"=50 (0 to 100),
 float "ss"=1.5 (1.0 to 3.0)
 )
 
-DGHDRToSDR(
-clip,
-int "white"=1500 (1 to 10000 by 10),
-int "black"=0 (1 to 1000),
-float "gamma"=0.42 (0.01 to 1.00),
-float "hue"=0.00 (-1.00 to 1.00),
-float "r"=1.00 (0.00 to 2.00),
-float "g"=1.00 (0.00 to 2.00),
-float "b"=1.15 (0.00 to 2.00),
-float "tm"=0.90 (0.00 to 1.00),
-float "roll"=0.70 (0.00 to 1.00),
-bool "fulldepth"=false,
-string "impl"="255",
-string "mode"="pq" ("pq" / "hq")
-)
-
 Dither1Pre(
 clip m,
 string "flt"="dfttest (sigma=64)",
@@ -4136,6 +4184,22 @@ int "mag"=1 (1 to 4),
 int "amp"=1 (1 to 50),
 int "len"=24,
 int "luma"=128 (0 to 255)
+)
+
+DGHDRToSDR(
+clip,
+int "white"=1500 (10 to 10000 by 10),
+int "black"=0 (0 to 1000),
+float "gamma"=0.42 (0.01 to 1.00),
+float "hue"=0.00 (-1.00 to 1.00),
+float "r"=1.00 (0.00 to 2.00),
+float "g"=1.00 (0.00 to 2.00),
+float "b"=1.15 (0.00 to 2.00),
+float "tm"=0.90 (0.00 to 1.00),
+float "roll"=0.70 (0.00 to 1.00),
+bool "fulldepth"=false,
+string "impl"="255",
+string "mode"="pq" ("pq" / "hq")
 )
 
 EdgeCleaner(
@@ -4625,11 +4689,16 @@ float "MEspatNR"=0.0,
 float "MEtempNR"=0.0
 )
 
+McDegrainSharpCuda>McDegrainSharp
+
 McDegrainSharp(
 clip,
 int "frames"=2 (1 / 2 / 3),
-float "bblur"=0.6 (0.0 to 1.2),
-float "csharp"=0.6 (0.0 to 1.2),
+float "bblur"=0.5 (0.0 to 1.5),
+float "csharp"=0.6 (0.0 to 1.0),
+int "thSAD"=400 (100 to 800 by 10),
+int "fast"=0 (0 / 1 / 2),
+bool "chroma"=true,
 [bool "bsrch"=true]
 )
 
@@ -4679,7 +4748,8 @@ int "ECthr"=32,
 string "ECmode"="RemoveGrain(2,0)",
 bool "stabilize"=false,
 int "maxr"=1,
-int "TTstr"=1,bool "enhance"=true,
+int "TTstr"=1,
+bool "enhance"=true,
 float "GFthr"=1.2,
 float "AGstr"=0.8,
 int "bias"=64,
