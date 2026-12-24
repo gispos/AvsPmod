@@ -746,6 +746,7 @@ typedef int (*avs_is_planar_rgba_func)(const AVS_VideoInfo * p);
 typedef int (*avs_num_components_func)(const AVS_VideoInfo * p);
 typedef int (*avs_component_size_func)(const AVS_VideoInfo * p);
 typedef int (*avs_bits_per_component_func)(const AVS_VideoInfo * p);
+typedef int (*avs_is_float16_func)(const AVS_VideoInfo * p);
 // end of Avisynth+ specific
 
 
@@ -979,6 +980,7 @@ avs_is_planar_rgba_func avs_is_planar_rgba;
 avs_num_components_func avs_num_components;
 avs_component_size_func avs_component_size;
 avs_bits_per_component_func avs_bits_per_component;
+avs_is_float16_func avs_is_float16;
 
 // _Properties avs+
 avs_get_frame_props_ro_func avs_get_frame_props_ro;
@@ -1096,6 +1098,7 @@ avs_is_planar_rgba_func avs_is_planar_rgba;
 avs_num_components_func avs_num_components;
 avs_component_size_func avs_component_size;
 avs_bits_per_component_func avs_bits_per_component;
+avs_is_float16_func avs_is_float16;
 
 // _Properties avs+
 #ifdef AVS_H8
@@ -1198,6 +1201,7 @@ AVS_Library * avs_load_library_w(){
     avs_num_components=library->avs_num_components;
     avs_component_size=library->avs_component_size;
     avs_bits_per_component=library->avs_bits_per_component;
+    avs_is_float16=library->avs_is_float16;
 
     // _Properties avs+
 #ifdef AVS_H8
@@ -1463,7 +1467,6 @@ class AVS_VideoInfo(object):
 
     def is_same_colorspace(self, vi):
         return (self.pixel_type == vi.pixeltype) or (self.is_yv12() and vi.is_yv12())
-        # return bool(avs.avs_is_same_colorspace(self.cdata, vi)) not a real interface function
 
     # Avisynth+ extensions
     def is_rgb48(self):
@@ -1490,6 +1493,10 @@ class AVS_VideoInfo(object):
         return avs.avs_component_size(self.cdata)
     def bits_per_component(self):
         return avs.avs_bits_per_component(self.cdata)
+    def is_float16(self):
+        if hasattr(self, 'avisynth_version') and self.avisynth_version >= 15:
+            return bool(avs.avs_is_float16(self.cdata))
+        return False
 
 #todo avs+: avs_is_y, is_444, etc.
 
@@ -1717,7 +1724,7 @@ class AVS_Value(object):
 
     def as_bool(self):
         if self.is_bool():
-            bool(avs.avs_as_bool_w(self.cdata))
+            return bool(avs.avs_as_bool_w(self.cdata))
         else:
             raise AvisynthError('Not a bool')
 
@@ -1825,7 +1832,9 @@ class AVS_Clip(object):
         return err
 
     def get_video_info(self):
-        return AVS_VideoInfo(avs.avs_get_video_info(self.cdata))
+        v = AVS_VideoInfo(avs.avs_get_video_info(self.cdata))
+        v.avisynth_version = self.get_version()
+        return v
 
     def get_version(self):
         return avs.avs_get_version(self.cdata)
@@ -1861,7 +1870,7 @@ class AVS_Clip(object):
             count = vi.audio_samples_from_frames(1)
             buffer_size = vi.bytes_per_audio_sample() * count
             buffer = ctypes.create_string_buffer(buffer_size)
-            return avs_get_audio(self, ffi.from_buffer(buffer), max(0, start), count) # start and count are in samples
+            return avs.avs_get_audio(self.cdata, ffi.from_buffer(buffer), max(0, start), count) # start and count are in samples
 
     def set_cache_hints(self, cachehints, frame_range):
         return avs.avs_set_cache_hints(self.cdata, cachehints, frame_range)

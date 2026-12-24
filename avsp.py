@@ -36335,8 +36335,28 @@ class MainFrame(wxp.Frame, WndProcHookMixin):
                                 else:                               # then trimDialog not shown
                                     if self.options['playloop'] and self.videoSlider.selmode == 0 and \
                                         (self.videoSlider.maxValue - self.videoSlider.minValue > 3): # play also loop
-                                        wx.CallAfter(Replay)
-                                        break
+
+                                        ''' Test replay direct is better: not stop and play again'''
+                                        fr_start = self.videoSlider.GetVirtualMin()
+                                        if fr_start >= maxFrame - 3:
+                                            break
+                                        gui_updating = False
+                                        last_gui_update = 0
+                                        if avsAudio:
+                                            audio_clear = True
+                                            audioLock.acquire()
+                                            playAudioTh.clear()
+                                            audioLock.release()
+                                        startTime = time.clock()
+                                        play_initial_time = startTime
+                                        if auto_drop:
+                                            play_initial_time += ms_interval
+                                        play_initial_frame = fr_start
+                                        self.currentframenum = fr_start
+
+                                        ''' original '''
+                                        #~wx.CallAfter(Replay)
+                                        #break
                                     else:
                                         if self.videoSlider.offsetSet and self.timelineAutoScroll: # check for timeline range
                                             if self.currentframenum < script.AVI.Framecount-1:

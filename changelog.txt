@@ -48,7 +48,7 @@ About Avisynth filter plugins *.dll naming:
  please rename this dll and replace the '-' with a '_'
 
 --------------------------
-Version 2.7.9.9 [2026-12-22] Christmas Edition - nicer and faster :)
+Version 2.8.0.0 [2026-12-24] Christmas Edition - nicer and faster :)
 --------------------------
 *********************
 *** Dark mode is now the default if options.dat missing: script, video controls, slider window and the window splitters.
@@ -81,11 +81,18 @@ Version 2.7.9.9 [2026-12-22] Christmas Edition - nicer and faster :)
 - so, at FHD resolution and above, you will notice little to nothing at all.
 * If AvsPmod is started maximized, it should no longer flicker. I hope this works, please report any issues.
 * Removed: 'Use advanced frame thread', it is now always the default.
+* Small change in the playback thread (replay revised)
 * Bugfix load marked script.
 * Bugfix: If the DisplayFilter returned an error, no new clip was created when the filter was subsequently turned off (a script refresh was necessary).
 * Bugfix: If no area was set for left-mouse playback, the timeline could not be hidden in fullscreen mode.
 * BugFix: When a font & color backup was loaded, the font size was not applied.
+* Version 2.7.9.9 Bugfix: 32-bit version could not load older Avisynth versions (fatal error).
 * Some other changes.
+ 
+--------------------------
+Version 2.7.9.9 [2026-12-22] 
+--------------------------
+* deleted
 
 --------------------------
 Version 2.7.9.8

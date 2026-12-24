@@ -1290,10 +1290,6 @@ avs_is_y8=avidll.avs_is_y8 #V6
 avs_is_y8.restype=ctypes.c_int
 avs_is_y8.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
 
-avs_is_float16=avidll.avs_is_float16
-avs_is_float16.restype=ctypes.c_int
-avs_is_float16.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
-
 avs_is_color_space=avidll.avs_is_color_space #V6
 avs_is_color_space.restype=ctypes.c_int
 avs_is_color_space.argtypes=[ctypes.POINTER(AVS_VideoInfo_C), ctypes.c_int]
@@ -1329,6 +1325,7 @@ is_XY_color_space_like_FUNC_TYPE = FUNCTYPE(ctypes.c_int, ctypes.POINTER(AVS_Vid
 num_components_like_FUNC_TYPE = FUNCTYPE(ctypes.c_int, ctypes.POINTER(AVS_VideoInfo_C))
 component_size_like_FUNC_TYPE = FUNCTYPE(ctypes.c_int, ctypes.POINTER(AVS_VideoInfo_C))
 bits_per_component_like_FUNC_TYPE = FUNCTYPE(ctypes.c_int, ctypes.POINTER(AVS_VideoInfo_C))
+is_float16_like_FUNC_TYPE = FUNCTYPE(ctypes.c_int, ctypes.POINTER(AVS_VideoInfo_C))
 
 def internal_fake_is_XY_returns_False(arg):
     return 0
@@ -1344,6 +1341,9 @@ def internal_fake_num_components(arg):
 
 def internal_fake_bits_per_component(arg):
     return 8 # always 8 bits/component for classic Avisynth
+
+def internal_fake_is_float16(arg):
+    return False # always False for classic Avisynth
 
 def internal_fake_get_frame_props_2(arg1, arg2):
     return None
@@ -1439,6 +1439,13 @@ try:
     avs_bits_per_component.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
 except:
     avs_bits_per_component=bits_per_component_like_FUNC_TYPE(internal_fake_bits_per_component) # always returns 8
+
+try:
+    avs_is_float16=avidll.avs_is_float16
+    avs_is_float16.restype=ctypes.c_int
+    avs_is_float16.argtypes=[ctypes.POINTER(AVS_VideoInfo_C)]
+except:
+    avs_is_float16=is_float16_like_FUNC_TYPE(internal_fake_is_float16) # always returns False
 
 # end of Avisynth+ extensions
 # todo: move them to wrapper functions
